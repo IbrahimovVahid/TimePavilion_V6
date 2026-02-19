@@ -193,10 +193,10 @@ const Schedule = () => {
         return;
       }
 
-      if (!adminFormData.isNonAvailable && totalDuration < 5) {
+      if (!adminFormData.isNonAvailable && totalDuration < 4) {
         toast({
           title: "Invalid Duration",
-          description: `Total shift duration is ${totalDuration} hours. Minimum 5 hours required.`,
+          description: `Total shift duration is ${totalDuration} hours. Minimum 4 hours required.`,
           variant: "destructive"
         });
         return;
