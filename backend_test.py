@@ -21,10 +21,10 @@ load_dotenv('/app/frontend/.env')
 BACKEND_URL = os.getenv('REACT_APP_BACKEND_URL', 'http://localhost:8001')
 API_BASE = f"{BACKEND_URL}/api"
 
-print(f"🔗 Testing backend at: {API_BASE}")
-print(f"🎯 Testing Task V2 Critical Fixes - Backend API Support")
+print(f"🔗 Testing TimePavilion_V6 backend at: {API_BASE}")
+print(f"🎯 Testing core backend functionality for team management system")
 
-class TaskV2BackendTester:
+class TimePavilionTester:
     def __init__(self):
         self.session = requests.Session()
         self.session.headers.update({'Content-Type': 'application/json'})
