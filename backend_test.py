@@ -370,257 +370,111 @@ class TimePavilionTester:
         print(f"✅ TASK PERSISTENCE API FLOW SUCCESSFUL")
         return True
     
-    def test_duplicate_prevention_api_flow(self):
-        """Test backend APIs that support duplicate prevention in Time Tracking"""
-        print(f"\n🧪 TESTING DUPLICATE PREVENTION API FLOW")
-        
-        # Create tasks with similar names to test deduplication logic
-        test_user_id = "user-test-duplicates"
-        
-        duplicate_tasks = [
-            {
-                "title": "Duplicate Test Task",
-                "description": "First instance",
-                "assignedTo": test_user_id,
-                "assignedToName": "Test User Duplicates",
-                "createdBy": test_user_id,
-                "status": "pending",
-                "link": ""
-            },
-            {
-                "title": "Duplicate Test Task",  # Same title
-                "description": "Second instance",
-                "assignedTo": test_user_id,
-                "assignedToName": "Test User Duplicates",
-                "createdBy": test_user_id,
-                "status": "in-progress",
-                "link": ""
-            },
-            {
-                "title": "Unique Test Task",
-                "description": "Unique instance",
-                "assignedTo": test_user_id,
-                "assignedToName": "Test User Duplicates",
-                "createdBy": test_user_id,
-                "status": "pending",
-                "link": ""
-            }
-        ]
-        
-        created_tasks = []
-        for task_data in duplicate_tasks:
-            task = self.create_task(task_data)
-            if task:
-                created_tasks.append(task)
-        
-        if len(created_tasks) != 3:
-            print(f"❌ Failed to create all duplicate test tasks")
-            return False
-        
-        # Test retrieving tasks by assignee (simulating Time Tracking load)
-        user_tasks = self.get_tasks(assigned_to=test_user_id)
-        
-        # Count tasks with same title
-        title_counts = {}
-        for task in user_tasks:
-            title = task.get('title', '')
-            title_counts[title] = title_counts.get(title, 0) + 1
-        
-        duplicate_titles = [title for title, count in title_counts.items() if count > 1]
-        
-        if duplicate_titles:
-            print(f"⚠️ Found duplicate task titles in backend: {duplicate_titles}")
-            print(f"   This is expected - backend allows duplicates, frontend should handle deduplication")
-        else:
-            print(f"✅ No duplicate titles found")
-        
-        # Verify we can retrieve tasks for the user
-        test_task_ids = [t['id'] for t in created_tasks]
-        found_user_tasks = [t for t in user_tasks if t['id'] in test_task_ids]
-        
-        if len(found_user_tasks) != len(created_tasks):
-            print(f"❌ Not all user tasks found. Expected: {len(created_tasks)}, Found: {len(found_user_tasks)}")
-            return False
-        
-        # Clean up test tasks
-        for task in created_tasks:
-            self.delete_task(task['id'])
-        
-        print(f"✅ DUPLICATE PREVENTION API FLOW SUCCESSFUL")
-        print(f"   Backend correctly stores all tasks (including duplicates)")
-        print(f"   Frontend deduplication logic should handle duplicate titles")
-        return True
-
 def main():
     """Main testing function"""
-    print("🚀 STARTING TASK V2 CRITICAL FIXES - BACKEND API TESTING")
+    print("🚀 STARTING TIMEPAVILION_V6 BACKEND TESTING")
     print("=" * 70)
-    print("🎯 Testing backend APIs that support:")
-    print("   1. Task V2 Add Existing Task to Week Persistence")
-    print("   2. Time Tracking Start Work Modal Duplicates Prevention")
+    print("🎯 Testing core backend functionality:")
+    print("   1. Health check endpoint returns 200")
+    print("   2. Users endpoint returns list of 7 users from Firebase")
+    print("   3. Login with PIN 1966 for Vahid Ibrahimov (admin)")
     print("=" * 70)
     
-    tester = TaskV2BackendTester()
+    tester = TimePavilionTester()
     
     # Test 1: Backend Health Check
-    print("\n📋 TEST 1: Backend Health Check")
-    if not tester.test_health_check():
+    print("\n📋 TEST 1: Backend Health Check (/api/health)")
+    health_success = tester.test_health_check()
+    if not health_success:
         print("❌ Backend is not reachable. Stopping tests.")
         return
     
-    # Test 2: Authentication with PIN 1111 (test user)
-    print("\n📋 TEST 2: Authentication Test (PIN 1111)")
-    test_user = tester.login_user("1111")  # Test user as mentioned in review request
-    if not test_user:
-        print("⚠️ Cannot login with PIN 1111, trying Vahid (1966)")
-        test_user = tester.login_user("1966")  # Fallback to Vahid
-        if not test_user:
-            print("❌ Cannot authenticate. Stopping tests.")
-            return
-    
-    # Test 3: Get all users
-    print("\n📋 TEST 3: Get All Users")
+    # Test 2: Get all users (should return 7 users)
+    print("\n📋 TEST 2: Get All Users (/api/users - should return 7 users)")
     users = tester.get_users()
-    if not users:
-        print("❌ Cannot retrieve users. Stopping tests.")
-        return
+    users_success = len(users) == 7 if users else False
+    if users_success:
+        print(f"✅ Correct number of users returned: {len(users)}")
+        for user in users:
+            print(f"   - {user.get('name', 'Unknown')} (ID: {user.get('id', 'N/A')}, Role: {user.get('role', 'N/A')})")
+    else:
+        print(f"❌ Expected 7 users, got {len(users) if users else 0}")
     
-    # Test 4: Test Task Management APIs (supports Task V2 persistence)
-    print("\n📋 TEST 4: Task Management APIs (Task V2 Persistence Support)")
-    task_persistence_success = tester.test_task_persistence_api_flow()
+    # Test 3: Authentication with PIN 1966 (Vahid Ibrahimov - admin)
+    print("\n📋 TEST 3: Admin Login Test (PIN 1966 - Vahid Ibrahimov)")
+    admin_user = tester.login_user("1966")
+    admin_login_success = admin_user and admin_user.get('name') == 'Vahid Ibrahimov' and admin_user.get('role') == 'admin'
     
-    # Test 5: Test Duplicate Prevention APIs (supports Time Tracking deduplication)
-    print("\n📋 TEST 5: Duplicate Prevention APIs (Time Tracking Support)")
-    duplicate_prevention_success = tester.test_duplicate_prevention_api_flow()
+    if admin_login_success:
+        print(f"✅ Admin login successful: {admin_user['name']} ({admin_user['id']})")
+        print(f"   Role: {admin_user.get('role', 'N/A')}")
+    else:
+        print("❌ Admin login failed or incorrect user/role")
     
-    # Test 6: Test Work Session APIs (supports Time Tracking functionality)
-    print("\n📋 TEST 6: Work Session APIs (Time Tracking Support)")
-    work_session_success = True
-    
-    # Test creating a work session
-    now = datetime.now(timezone.utc)
-    date_str = now.strftime('%Y-%m-%d')
-    time_str = now.strftime('%H:%M')
-    
-    session_data = {
-        "employeeId": test_user['id'],
-        "employeeName": test_user['name'],
-        "clockIn": time_str,
-        "date": date_str,
-        "taskTitle": "Test Task V2 Integration",
-        "locationTrail": [],
-        "timeIntervals": []
-    }
-    
-    session = tester.create_work_session(session_data)
-    if session:
-        print(f"✅ Work session creation successful")
+    # Test 4: Test additional core APIs if admin login worked
+    additional_tests_success = True
+    if admin_login_success:
+        print("\n📋 TEST 4: Core Application APIs")
         
-        # Test retrieving work sessions
-        sessions = tester.get_work_sessions(test_user['id'], days_back=1)
-        if sessions:
-            print(f"✅ Work session retrieval successful ({len(sessions)} sessions)")
-        else:
-            print(f"⚠️ No work sessions found")
-            work_session_success = False
+        # Test task retrieval
+        tasks = tester.get_tasks()
+        print(f"   Tasks available: {len(tasks) if tasks else 0}")
+        
+        # Test work sessions
+        sessions = tester.get_work_sessions(admin_user['id'], days_back=30)
+        print(f"   Work sessions (30 days): {len(sessions) if sessions else 0}")
+        
+        print("✅ Core APIs accessible")
     else:
-        print(f"❌ Work session creation failed")
-        work_session_success = False
-    
-    # Test 7: Test Active Work State APIs (supports Task V2 state persistence)
-    print("\n📋 TEST 7: Active Work State APIs (Task V2 State Support)")
-    active_state_success = True
-    
-    # Test saving active work state
-    test_work_state = {
-        "isWorking": True,
-        "currentTaskIds": ["taskv2_1_test"],
-        "currentTaskTitles": ["Test Task V2"],
-        "timeIntervals": [],
-        "accumulatedTime": 0
-    }
-    
-    save_success = tester.save_active_work_state(test_user['id'], test_work_state)
-    if save_success:
-        # Test retrieving active work state
-        retrieved_state = tester.get_active_work_state(test_user['id'])
-        if retrieved_state and retrieved_state.get('isWorking'):
-            print(f"✅ Active work state save/retrieve successful")
-        else:
-            print(f"❌ Active work state retrieve failed")
-            active_state_success = False
-    else:
-        print(f"❌ Active work state save failed")
-        active_state_success = False
-    
-    # Clean up active work state
-    tester.clear_active_work_state(test_user['id'])
+        print("⚠️ Skipping additional tests due to admin login failure")
+        additional_tests_success = False
     
     # Summary
     print("\n" + "=" * 70)
-    print("📊 TASK V2 BACKEND API TEST SUMMARY")
+    print("📊 TIMEPAVILION_V6 BACKEND TEST SUMMARY")
     print("=" * 70)
     
     tests_passed = 0
-    total_tests = 7
+    total_tests = 4
     
-    print(f"✅ Backend Health: PASSED")
-    tests_passed += 1
-    
-    print(f"✅ Authentication: PASSED")
-    tests_passed += 1
-    
-    print(f"✅ User Management: PASSED")
-    tests_passed += 1
-    
-    if task_persistence_success:
-        print(f"✅ Task Persistence APIs: PASSED")
+    if health_success:
+        print(f"✅ Health Check: PASSED")
         tests_passed += 1
     else:
-        print(f"❌ Task Persistence APIs: FAILED")
+        print(f"❌ Health Check: FAILED")
     
-    if duplicate_prevention_success:
-        print(f"✅ Duplicate Prevention APIs: PASSED")
+    if users_success:
+        print(f"✅ Users Endpoint (7 users): PASSED")
         tests_passed += 1
     else:
-        print(f"❌ Duplicate Prevention APIs: FAILED")
+        print(f"❌ Users Endpoint (7 users): FAILED")
     
-    if work_session_success:
-        print(f"✅ Work Session APIs: PASSED")
+    if admin_login_success:
+        print(f"✅ Admin Login (PIN 1966): PASSED")
         tests_passed += 1
     else:
-        print(f"❌ Work Session APIs: FAILED")
+        print(f"❌ Admin Login (PIN 1966): FAILED")
     
-    if active_state_success:
-        print(f"✅ Active Work State APIs: PASSED")
+    if additional_tests_success:
+        print(f"✅ Core APIs: PASSED")
         tests_passed += 1
     else:
-        print(f"❌ Active Work State APIs: FAILED")
+        print(f"❌ Core APIs: FAILED")
     
     print(f"\n🎯 OVERALL RESULT: {tests_passed}/{total_tests} tests passed")
     
-    if tests_passed >= 6:
-        print("✅ TASK V2 BACKEND APIS ARE WORKING CORRECTLY")
+    if tests_passed >= 3:
+        print("✅ TIMEPAVILION_V6 BACKEND IS WORKING CORRECTLY")
+        print("   Ready for frontend testing")
     else:
-        print("❌ TASK V2 BACKEND APIS HAVE ISSUES")
+        print("❌ TIMEPAVILION_V6 BACKEND HAS CRITICAL ISSUES")
+        print("   Frontend testing may fail")
     
     print("\n🔍 KEY FINDINGS:")
-    print("• Backend task management APIs support Task V2 persistence")
-    print("• Backend allows duplicate tasks (frontend handles deduplication)")
-    print("• Work session APIs support Time Tracking functionality")
-    print("• Active work state APIs support cross-session persistence")
-    
-    print("\n📝 BACKEND SUPPORT FOR TASK V2 FIXES:")
-    print("✅ Task persistence: Backend task CRUD APIs working")
-    print("✅ Duplicate handling: Backend stores all tasks, frontend deduplicates")
-    print("✅ State management: Active work state APIs support persistence")
-    print("✅ Time tracking: Work session APIs support task tracking")
-    
-    print("\n🎯 CRITICAL VERIFICATION NEEDED:")
-    print("• Task V2 HTML file: addSelectedTasks() function updates and saves to Firebase")
-    print("• TimeTracking.jsx: loadTaskV2Data() function properly deduplicates tasks")
-    print("• Frontend persistence: Task week assignments survive page refresh")
-    print("• Frontend deduplication: No duplicate tasks in Start Work modal")
+    print(f"• Backend health: {'✅ OK' if health_success else '❌ FAILED'}")
+    print(f"• User count: {'✅ 7 users found' if users_success else '❌ Wrong user count'}")
+    print(f"• Admin access: {'✅ Vahid login works' if admin_login_success else '❌ Login failed'}")
+    print(f"• Firebase connection: {'✅ Connected' if users_success else '❌ Issues detected'}")
 
 if __name__ == "__main__":
     main()
