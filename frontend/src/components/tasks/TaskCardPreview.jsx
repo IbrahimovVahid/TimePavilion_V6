@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, User } from 'lucide-react';
+import { Clock, User, CalendarDays } from 'lucide-react';
 import { format } from 'date-fns';
 
 const TaskCardPreview = ({ task }) => {
