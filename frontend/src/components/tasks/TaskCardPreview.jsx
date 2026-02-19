@@ -68,9 +68,9 @@ const TaskCardPreview = ({ task }) => {
                     )}
 
                     {task.dueDate && (
-                        <div className="flex items-center gap-1 text-[10px] font-medium text-gray-400">
-                            <Clock className="w-3 h-3" />
-                            <span>{format(new Date(task.dueDate), 'MMM d')}</span>
+                        <div className={`flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded-md ${new Date(task.dueDate) < new Date() ? 'text-red-600 bg-red-50 border border-red-200' : 'text-[#481619] bg-[#481619]/8 border border-[#481619]/15'}`}>
+                            <CalendarDays className="w-3.5 h-3.5" />
+                            <span>{format(new Date(task.dueDate), 'MMM d, yyyy')}</span>
                         </div>
                     )}
                 </div>
