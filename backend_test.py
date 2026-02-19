@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-Backend Testing for Task V2 Critical Fixes
-Testing backend APIs that support:
-1. Task V2 Add Existing Task to Week Persistence
-2. Time Tracking Start Work Modal Duplicates Prevention
+Backend Testing for TimePavilion_V6 Application
+Testing backend APIs for:
+1. Health check endpoint returns 200
+2. Users endpoint returns list of 7 users from Firebase
+3. Login functionality with PIN 1966 for Vahid Ibrahimov
 """
 
 import requests
