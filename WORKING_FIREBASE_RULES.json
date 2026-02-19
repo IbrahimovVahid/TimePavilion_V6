@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "baku_city_data": {
+      ".read": true,
+      ".write": "newData.child('_secret').val() == 'baku_secure_2024_key_xyz789'"
+    }
+  }
+}

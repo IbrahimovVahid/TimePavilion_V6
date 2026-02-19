@@ -1,0 +1,26 @@
+{
+  "rules": {
+    "baku_city_data": {
+      "assets": {
+        ".read": true,
+        ".write": false
+      },
+      "buildings": {
+        ".read": true,
+        ".write": true
+      },
+      "tracks": {
+        ".read": true,
+        ".write": true
+      },
+      "cuts": {
+        ".read": true,
+        ".write": true
+      },
+      "lastUpdated": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}

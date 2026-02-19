@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "baku_city_data": {
+      "assets": {
+        ".read": true,
+        ".write": false
+      },
+      ".read": true,
+      ".write": true,
+      ".validate": "newData.exists()"
+    }
+  }
+}

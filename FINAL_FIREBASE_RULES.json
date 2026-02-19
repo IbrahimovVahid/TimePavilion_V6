@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "baku_city_data": {
+      "assets": {
+        ".read": true,
+        ".write": false
+      }
+    }
+  }
+}

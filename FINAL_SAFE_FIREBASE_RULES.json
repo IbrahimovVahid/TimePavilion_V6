@@ -1,0 +1,38 @@
+{
+  "rules": {
+    "baku_city_data": {
+      "assets": {
+        ".read": true,
+        ".write": false
+      },
+      "buildings": {
+        ".read": true,
+        ".write": true
+      },
+      "tracks": {
+        ".read": true,
+        ".write": true
+      },
+      "layers": {
+        ".read": true,
+        ".write": true
+      },
+      "polygons": {
+        ".read": true,
+        ".write": true
+      },
+      "viewState": {
+        ".read": true,
+        ".write": true
+      },
+      "markers": {
+        ".read": true,
+        ".write": true
+      },
+      "$other": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}

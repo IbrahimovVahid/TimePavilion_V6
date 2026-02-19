@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "baku_city_data": {
+      "assets": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "$assetId": {
+          ".validate": "newData.hasChildren(['id', 'name', 'category', 'link', 'images', 'timestamp'])"
+        }
+      }
+    }
+  }
+}

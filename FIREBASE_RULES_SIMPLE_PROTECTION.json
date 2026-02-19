@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "baku_city_data": {
+      "assets": {
+        ".read": true,
+        ".write": "newData.child('secret').val() == 'YOUR_SECRET_KEY_HERE_CHANGE_THIS' || !newData.exists()",
+        "$assetId": {
+          ".validate": "newData.hasChildren(['id', 'name', 'category', 'link', 'images', 'timestamp'])"
+        }
+      }
+    }
+  }
+}

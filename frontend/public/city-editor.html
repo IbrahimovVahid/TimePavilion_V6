@@ -1,0 +1,2830 @@
+<!-- START OF FILE d5_v12_firebase_editable.html -->
+
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Bakı Şəhər Redaktoru V12 - Firebase Qoşulmuş</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  
+  <!-- MapLibre -->
+  <script src="https://unpkg.com/maplibre-gl@3.6.0/dist/maplibre-gl.js"></script>
+  <link href="https://unpkg.com/maplibre-gl@3.6.0/dist/maplibre-gl.css" rel="stylesheet" />
+  
+  <!-- Turf.js -->
+  <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
+
+  <!-- FIREBASE SDKs (Compat version for simple HTML usage) -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+  <style>
+    body { margin:0; padding:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:#111; overflow:hidden;}
+    #map { position:absolute; inset:0; z-index:1; }
+    #sidebar{
+      position:absolute; top:16px; right:16px; width:320px;
+      background: rgba(20,20,20,0.95); color:#eee; padding:16px;
+      border-radius:10px; border:1px solid #444; z-index:10;
+      box-shadow:0 0 20px rgba(0,0,0,0.55); max-height:92vh; overflow:auto;
+      transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+    #sidebar.collapsed {
+      transform: translateX(calc(100% + 16px));
+      opacity: 0;
+      pointer-events: none;
+    }
+    #toggle-sidebar {
+      position: absolute; top:24px; right:24px; z-index:11;
+      width:40px; height:40px; border-radius:8px;
+      background: rgba(20,20,20,0.95); color:#00ffcc;
+      border:1px solid #444; cursor:pointer; font-size:20px; font-weight:bold;
+      box-shadow:0 0 20px rgba(0,0,0,0.55);
+      transition: all 0.3s ease;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #toggle-sidebar:hover {
+      background: rgba(30,30,30,0.98);
+      border-color:#00ffcc;
+      box-shadow:0 0 25px rgba(0,255,204,0.3);
+    }
+    #toggle-sidebar.sidebar-visible {
+      right: 360px;
+    }
+    #search-box {
+      width:100%; padding:8px 10px; background:#2d2d2d; border:1px solid #555; color:#fff;
+      border-radius:6px; box-sizing:border-box; margin-bottom:8px; font-size:12px;
+    }
+    #search-box:focus{ outline:none; border-color:#00ffcc; }
+    #search-box::placeholder { color:#666; }
+    h3{ margin:0 0 10px; color:#00ffcc; text-transform:uppercase; letter-spacing:1px; font-size:15px;}
+    .control-group{ margin-bottom:12px; }
+    label{ display:block; font-size:12px; color:#aaa; margin-bottom:5px; }
+    input{
+      width:100%; padding:8px 10px; background:#2d2d2d; border:1px solid #555; color:#fff;
+      border-radius:6px; box-sizing:border-box;
+    }
+    input:focus{ outline:none; border-color:#00ffcc; }
+    button{
+      width:100%; padding:10px; cursor:pointer; border:none; border-radius:6px;
+      font-weight:700; margin-top:6px; transition:0.18s; background:#444; color:#fff;
+    }
+    button:hover{ filter:brightness(1.08); }
+    button:disabled{ opacity:0.4; cursor:not-allowed; }
+    #mode-btn.active{ background:#00ffcc; color:#000;}
+    #track-btn.active{ background:#ffcc00; color:#000;}
+    #export-btn{ background:#0077ff; }
+    #delete-btn{ background:#ff3366; display:block; }
+    #lock-btn{ background:#555; }
+    #gamelock-btn{ background:#106025; color:#fff; border:1px solid #2ecc71; }
+    .track-control-btn{ background:#ffaa00; padding:8px; font-size:11px; }
+    .track-control-btn.secondary{ background:#555; }
+    .track-control-btn.danger{ background:#ff3366; }
+    .hint{ font-size:11px; color:#666; margin-top:4px; font-style:italic; }
+    .selected-info{
+      background:rgba(0,255,204,0.1); border:1px solid #00ffcc; padding:10px; border-radius:8px; margin-top:8px; display:none;
+    }
+    .selected-info.active{ display:block; }
+    .track-drawing-info{
+      background:rgba(255,204,0,0.1); border:1px solid #ffcc00; padding:10px; border-radius:8px; margin-top:8px; display:none;
+    }
+    .track-drawing-info.active{ display:block; }
+    .track-edit-info{
+      background:rgba(255,170,0,0.1); border:1px solid #ffaa00; padding:10px; border-radius:8px; margin-top:8px; display:none;
+    }
+    .track-edit-info.active{ display:block; }
+    .status-bar{
+      background:#00ffcc; color:#000; padding:6px 10px; text-align:center;
+      font-size:12px; font-weight:800; border-radius:6px; display:none; margin-bottom:10px;
+    }
+    .status-bar.active{ display:block; }
+    .status-bar.yellow{ background:#ffcc00; }
+    .status-bar.orange{ background:#ff8800; }
+    .maplibregl-popup.building-popup .maplibregl-popup-content{
+      background:#fff;
+      color:#111;
+      border-radius:10px;
+      box-shadow:0 10px 30px rgba(0,0,0,0.35);
+      padding:10px 12px;
+      font-size:12px;
+      min-width:120px;
+    }
+    .maplibregl-popup.building-popup .maplibregl-popup-tip{
+      border-top-color:#fff;
+      border-bottom-color:#fff;
+    }
+    .building-popup a{
+      color:#0a6dff;
+      text-decoration:underline;
+      font-weight:600;
+    }
+    .pill{
+      display:inline-block; padding:2px 6px; border-radius:999px; font-size:10px; font-weight:800;
+      background:#222; color:#ddd; border:1px solid #333;
+    }
+    .pill.green{ background:rgba(16, 96, 37, 0.4); border-color:#2ecc71; color:#2ecc71;}
+    .pill.cyan{ background:rgba(0,255,204,0.12); border-color:#00ffcc; color:#00ffcc;}
+    .pill.yellow{ background:rgba(255,204,0,0.15); border-color:#ffcc00; color:#ffcc00;}
+    .pill.orange{ background:rgba(255,170,0,0.15); border-color:#ffaa00; color:#ffaa00;}
+    .objects-item{
+      padding:6px; cursor:pointer; border-radius:6px; display:flex; align-items:center; justify-content:space-between;
+      gap:6px;
+    }
+    .objects-item:hover{ background:rgba(255,255,255,0.06); }
+    .objects-item.selected{ background:rgba(0,255,204,0.2); }
+    .objects-item.track-selected{ background:rgba(255,170,0,0.2); }
+    .mini-btn{
+      width:auto; padding:4px 7px; font-size:10px; border-radius:6px; font-weight:800;
+      background:#222; border:1px solid #333; color:#ddd;
+    }
+    .mini-btn.red{ background:rgba(255,70,100,0.18); border-color:#ff3366; color:#ff6699; }
+    .mini-btn.green{ background:rgba(16, 96, 37, 0.5); border-color:#2ecc71; color:#2ecc71; }
+    .mini-btn.orange{ background:rgba(255,170,0,0.18); border-color:#ffaa00; color:#ffaa00; }
+    
+    /* Firebase connection status */
+    #db-status {
+      font-size:10px; text-transform:uppercase; font-weight:bold; 
+      padding:4px; margin-bottom:10px; border-radius:4px; text-align:center;
+      background:#222; color:#777;
+    }
+    #db-status.connected { color:#2ecc71; background:rgba(46,204,113,0.1); }
+    #db-status.saving { color:#ffcc00; }
+    
+    /* Building Details Panel - Draggable & Resizable */
+    #building-details-panel {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 450px;
+      min-width: 350px;
+      max-width: 90vw;
+      min-height: 400px;
+      max-height: 90vh;
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+      padding: 0;
+      z-index: 1000;
+      overflow: hidden;
+      display: none;
+      resize: both;
+      flex-direction: column;
+    }
+    #building-details-panel.active {
+      display: flex;
+    }
+    #building-details-panel.dragging {
+      transition: none;
+      cursor: move;
+    }
+    .building-panel-header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 20px;
+      text-align: center;
+      position: relative;
+      cursor: move;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .building-panel-header:active {
+      cursor: grabbing;
+    }
+    .building-panel-close {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.2);
+      border: none;
+      color: white;
+      font-size: 20px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+    .building-panel-close:hover {
+      background: rgba(255,255,255,0.3);
+      transform: scale(1.1);
+    }
+    .building-number {
+      font-size: 48px;
+      font-weight: 800;
+      margin: 0;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    }
+    .building-panel-body {
+      padding: 30px 20px;
+      text-align: center;
+      overflow-y: auto;
+      flex: 1;
+    }
+    
+    /* Resize handle */
+    #panel-resize-handle {
+      position: absolute;
+      bottom: 0;
+      right: 0;
+      width: 20px;
+      height: 20px;
+      cursor: nwse-resize;
+      background: linear-gradient(135deg, transparent 50%, #667eea 50%);
+      border-bottom-right-radius: 20px;
+      z-index: 10;
+    }
+    #panel-resize-handle:hover {
+      background: linear-gradient(135deg, transparent 50%, #764ba2 50%);
+    }
+    .building-icon {
+      width: 80px;
+      height: 80px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 20px;
+      font-size: 40px;
+    }
+    
+    /* Inline image preview */
+    #inline-image-preview {
+      width: 100%;
+      height: 250px;
+      margin: 0 auto 20px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #f5f5f5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #inline-image-preview iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+    .building-message {
+      color: #333;
+      font-size: 16px;
+      margin-bottom: 25px;
+      line-height: 1.5;
+    }
+    .show-images-btn {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      padding: 15px 40px;
+      border-radius: 30px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+      box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .show-images-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+    }
+    .show-images-btn:active {
+      transform: translateY(0);
+    }
+    
+    .loading-spinner {
+      text-align: center;
+      padding: 40px;
+      font-size: 24px;
+      color: #999;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Building Details Panel - Draggable & Resizable -->
+<div id="building-details-panel">
+  <div class="building-panel-header" id="panel-header">
+    <button class="building-panel-close" onclick="closeBuildingPanel()">×</button>
+    <h1 class="building-number" id="panel-building-number">36</h1>
+  </div>
+  <div class="building-panel-body">
+    <!-- Image preview area (replaces camera icon) -->
+    <div id="inline-image-preview">
+      <div class="loading-spinner">⏳ Şəkillər yüklənir...</div>
+    </div>
+    
+    <p class="building-message" id="panel-building-message">Bu bina üçün şəkillər mövcuddur</p>
+    
+    <button class="show-images-btn" id="panel-show-images-btn" onclick="openGoogleDriveExternal()">
+      <span>📷</span>
+      <span>Şəkilləri Göstər</span>
+    </button>
+  </div>
+  <div id="panel-resize-handle"></div>
+</div>
+
+<!-- Toggle Sidebar Button -->
+<button id="toggle-sidebar" class="sidebar-visible" onclick="toggleSidebar()">
+  ◀
+</button>
+
+<div id="sidebar">
+  <!-- Status Indicator -->
+  <div id="db-status">⚪ Firebase-ə qoşulur...</div>
+
+  <div class="status-bar" id="status-bar">
+    🧱 QUTU ÇƏK: Klik+Sürüklə | 🖱 Kaydır: Hündürlük (seçilmiş və ya Alt) | 🖱 Alt+Sürüklə: Hündürlük |
+    ⌨️ Oxlar Sol/Sağ: Döndər | 🔒 Kilid = hərəkət/ölçü dəyişməz | ✨ İşıqlandır = Bina Yaşıl Rəng |
+    🛣️ Yol Rejimi: Nöqtələri klikləyin, siçanı hərəkət etdirin, Yadda saxla/Enter ilə bitirin
+  </div>
+
+  <h3>🏗️ Obyekt Yaradıcısı</h3>
+  <div class="control-group">
+    <label>Obyekt ID (Tələb olunur)</label>
+    <input id="obj-id" type="text" value="Bina_01" placeholder="məs. Qala_A">
+  </div>
+  <div class="control-group">
+    <label>Hündürlük (Metr)</label>
+    <input id="obj-height" type="number" value="100">
+  </div>
+
+  <div class="control-group">
+    <button id="mode-btn" onclick="togglePlacementMode()">📍 YERLƏŞDİRMƏ REJİMİ: QAPATILDI</button>
+    <div class="hint">Binaları düzbucaqlı olaraq çəkin.</div>
+  </div>
+
+  <div class="control-group">
+    <button id="track-btn" onclick="toggleTrackMode()">🛣️ YOL REJİMİ: QAPATILDI</button>
+    <div class="hint">Yol nöqtələri əlavə etmək üçün klikləyin. Önizləmə üçün siçanı hərəkət etdirin.</div>
+  </div>
+
+  <div class="control-group">
+    <button id="cut-btn" onclick="toggleCutMode()">✂️ KƏSİK REJİMİ: QAPATILDI</button>
+    <div class="hint">Kəsiləcək hissələri qeyd edin. Yollar kimi çəkin.</div>
+  </div>
+
+  <!-- Track Drawing Controls -->
+  <div class="track-drawing-info" id="track-drawing-info">
+    <label style="color:#ffcc00;">🛣️ Yol Çəkilir</label>
+    <div style="margin-top:6px; font-size:12px; line-height:1.4;">
+      Nöqtələr: <strong id="track-points-count">0</strong><br>
+      <span class="hint">Nöqtə əlavə etmək üçün klikləyin. Bitirmək üçün iki dəfə klikləyin və ya Enter basın.</span>
+    </div>
+    
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">
+      <button class="track-control-btn" onclick="saveTrack()" id="save-track-btn">💾 Yolu Saxla</button>
+      <button class="track-control-btn secondary" onclick="undoLastPoint()" id="undo-point-btn">↶ Geri Al</button>
+    </div>
+    <button class="track-control-btn secondary" onclick="clearTrack()" style="margin-top:6px;">🗑️ Təmizlə və Yenidən</button>
+  </div>
+
+  <!-- Cut Drawing Controls -->
+  <div class="track-drawing-info" id="cut-drawing-info" style="border-color:#ff6600;">
+    <label style="color:#ff6600;">✂️ Kəsik Seqmenti Çəkilir</label>
+    <div style="margin-top:6px; font-size:12px; line-height:1.4;">
+      Nöqtələr: <strong id="cut-points-count">0</strong><br>
+      <span class="hint">Nöqtə əlavə etmək üçün klikləyin. Bitirmək üçün iki dəfə klikləyin və ya Enter basın.</span>
+    </div>
+    
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">
+      <button class="track-control-btn danger" onclick="saveCut()" id="save-cut-btn">💾 Kəsiyi Saxla</button>
+      <button class="track-control-btn secondary" onclick="undoCutPoint()" id="undo-cut-btn">↶ Geri Al</button>
+    </div>
+    <button class="track-control-btn secondary" onclick="clearCut()" style="margin-top:6px;">🧹 Təmizlə və Yenidən</button>
+  </div>
+
+  <!-- Track Editing Controls -->
+  <div class="track-edit-info" id="track-edit-info">
+    <label style="color:#ffaa00;">✏️ Yol Redaktə Edilir: <span id="edit-track-name">-</span></label>
+    <div style="margin-top:6px; font-size:12px; line-height:1.4;">
+      Nöqtələr: <strong id="edit-track-points-count">0</strong><br>
+      <span class="hint">Hərəkət üçün nöqtələri sürükləyin. Yeni əlavə etmək üçün nöqtələr arası klikləyin. Silmək üçün nöqtəni klikləyin.</span>
+    </div>
+    
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">
+      <button class="track-control-btn" onclick="saveTrackEdits()">💾 Dəyişiklikləri Saxla</button>
+      <button class="track-control-btn secondary" onclick="cancelTrackEdit()">❌ Ləğv et</button>
+    </div>
+    <button class="track-control-btn danger" onclick="deleteEditingTrack()" style="margin-top:6px;">🗑️ Yolu Sil</button>
+  </div>
+
+  <div class="selected-info" id="selected-info">
+    <label style="color:#00ffcc;">✏️ Seçilmiş Obyekt</label>
+    <div style="margin-top:6px; font-size:12px; line-height:1.4;">
+      <strong id="selected-name">-</strong><br>
+      Ölçü: <span id="selected-size">-</span>m<br>
+      Hündürlük: <span id="selected-height">-</span>m<br>
+      Dönmə: <span id="selected-rotation">0</span>°<br>
+      Kilidlənmiş: <span id="selected-locked">Xeyr</span><br>
+      İşıqlandırılmış: <span id="selected-gamelocked">Xeyr</span>
+    </div>
+    <a id="selected-link-preview" href="https://drive.google.com" target="_blank" style="display:inline-block; margin:6px 0 4px; color:#00a8ff; text-decoration:underline; font-weight:600;">Keçid</a>
+
+    <div class="control-group" style="margin-top:8px;">
+      <label>Binanın Adını Dəyiş</label>
+      <input id="selected-name-input" type="text" placeholder="Bina adı" onchange="updateSelectedName(this.value)">
+    </div>
+
+    <div class="control-group">
+      <label>İnfo Keçidi</label>
+      <input id="selected-link-input" type="text" placeholder="https://drive.google.com/keçid" onchange="updateSelectedLink(this.value)">
+    </div>
+
+    <button id="save-btn" onclick="saveSelectedChanges()" style="background:#00ffcc; color:#000; margin-top:8px;">💾 Dəyişiklikləri Saxla</button>
+
+    <div class="control-group" style="margin-top:8px;">
+      <label>🔄 Dönmə</label>
+      <div style="display:flex; gap:5px;">
+        <button style="flex:1; padding:8px; background:#333;" onclick="rotateSelected(-15)">↶ -15°</button>
+        <button style="flex:1; padding:8px; background:#333;" onclick="rotateSelected(15)">↷ +15°</button>
+      </div>
+      <div style="display:flex; gap:5px; margin-top:5px;">
+        <button style="flex:1; padding:6px; font-size:10px; background:#222;" onclick="rotateSelected(-1)">-1°</button>
+        <button style="flex:1; padding:6px; font-size:10px; background:#222;" onclick="setRotation(0)">Sıfırla</button>
+        <button style="flex:1; padding:6px; font-size:10px; background:#222;" onclick="rotateSelected(1)">+1°</button>
+      </div>
+    </div>
+
+    <button id="lock-btn" onclick="toggleLockSelected()">🔒 Mövqe/Ölçünü Kilidlə</button>
+    <button id="gamelock-btn" onclick="toggleGameLockSelected()">✨ İşıqlandır (Yaşıl)</button>
+    <button id="delete-btn" onclick="deleteSelected()">🗑️ Seçilmişi Sil</button>
+    <div class="hint">Məsləhət: Sürətli silmək üçün seçilmişə sağ klik edin.</div>
+  </div>
+
+  <hr style="border-color:#333; margin:14px 0;">
+
+  <div class="control-group">
+    <label>📋 Kopyala/Yapışdır</label>
+    <div style="display:flex; gap:5px;">
+      <button style="flex:1; background:#0088cc;" onclick="copySelected()">📋 Kopyala (Ctrl+C)</button>
+      <button style="flex:1; background:#00aa55;" onclick="pasteBuildings()">📄 Yapışdır (Ctrl+V)</button>
+    </div>
+    <div id="copy-status" class="hint" style="color:#00ffcc; margin-top:4px; display:none;"></div>
+    <div class="hint">Məsləhət: Ctrl+klik ilə çoxlu seçim edin</div>
+  </div>
+
+  <hr style="border-color:#333; margin:14px 0;">
+
+  <div class="control-group">
+    <label>📊 Obyektlər Siyahısı (<span id="count">0</span>)</label>
+    <input id="search-box" type="text" placeholder="🔍 Binaları axtar..." oninput="filterObjects(this.value)">
+    <div id="objects-list" style="max-height:150px; overflow:auto; font-size:11px; background:rgba(255,255,255,0.05); padding:6px; border-radius:8px;">
+      <em style="color:#666;">Hələ obyekt yoxdur</em>
+    </div>
+  </div>
+
+  <div class="control-group">
+    <label>🛣️ Yollar Siyahısı (<span id="track-count">0</span>)</label>
+    <div id="tracks-list" style="max-height:120px; overflow:auto; font-size:11px; background:rgba(255,255,255,0.05); padding:6px; border-radius:8px;">
+      <em style="color:#666;">Hələ yol yoxdur</em>
+    </div>
+  </div>
+
+  <div class="control-group">
+    <label>✂️ Cuts List (<span id="cut-count">0</span>)</label>
+    <div id="cuts-list" style="max-height:120px; overflow:auto; font-size:11px; background:rgba(255,255,255,0.05); padding:6px; border-radius:8px;">
+      <em style="color:#666;">No cuts yet</em>
+    </div>
+  </div>
+
+  <div class="control-group">
+    <button id="export-btn" onclick="exportData()">📋 Export JSON Data</button>
+    <div class="hint">Opens alert + logs to console (F12).</div>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<script>
+  // ==========================================
+  // USER DETECTION & MODE SETUP
+  // ==========================================
+  const urlParams = new URLSearchParams(window.location.search);
+  const userId = urlParams.get('userId');
+  const userName = urlParams.get('userName');
+  const isAdmin = userId === 'user-vahid'; // Only Vahid has admin rights
+  
+  console.log('👤 User:', userName, '| Admin:', isAdmin);
+
+  // ==========================================
+  // SIDEBAR TOGGLE FUNCTION
+  // ==========================================
+  function toggleSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const toggleBtn = document.getElementById('toggle-sidebar');
+    
+    if (sidebar.classList.contains('collapsed')) {
+      sidebar.classList.remove('collapsed');
+      toggleBtn.classList.add('sidebar-visible');
+      toggleBtn.textContent = '◀';
+    } else {
+      sidebar.classList.add('collapsed');
+      toggleBtn.classList.remove('sidebar-visible');
+      toggleBtn.textContent = '▶';
+    }
+  }
+
+  // ==========================================
+  // BUILDING DETAILS PANEL FUNCTIONS
+  // ==========================================
+  function showBuildingPanel(buildingId, linkHref) {
+    const panel = document.getElementById('building-details-panel');
+    const numberEl = document.getElementById('panel-building-number');
+    const messageEl = document.getElementById('panel-building-message');
+    const buttonEl = document.getElementById('panel-show-images-btn');
+    const previewEl = document.getElementById('inline-image-preview');
+    
+    // Update panel content
+    numberEl.textContent = buildingId;
+    
+    console.log('📋 Showing panel for building:', buildingId);
+    console.log('📋 Link href:', linkHref);
+    console.log('📋 Has valid link?', linkHref && linkHref !== DEFAULT_INFO_LINK);
+    
+    // Check if there's a real link
+    if (linkHref && linkHref.trim() !== '' && linkHref !== DEFAULT_INFO_LINK) {
+      messageEl.textContent = 'Bu bina üçün şəkillər mövcuddur';
+      buttonEl.style.opacity = '1';
+      buttonEl.style.cursor = 'pointer';
+      buttonEl.disabled = false;
+      
+      // Load images immediately
+      loadInlineImages(linkHref);
+    } else {
+      messageEl.textContent = 'Bu bina üçün Google Drive linki əlavə edilməyib';
+      buttonEl.style.opacity = '0.5';
+      buttonEl.style.cursor = 'not-allowed';
+      buttonEl.disabled = true;
+      
+      // Show placeholder
+      previewEl.innerHTML = '<div class="loading-spinner">📷<br>Şəkil yoxdur</div>';
+    }
+    
+    // Show the panel with animation
+    panel.classList.add('active');
+  }
+  
+  function loadInlineImages(link) {
+    const previewEl = document.getElementById('inline-image-preview');
+    
+    // Show loading
+    previewEl.innerHTML = '<div class="loading-spinner">⏳ Yüklənir...</div>';
+    
+    // Extract folder ID
+    const folderId = extractGoogleDriveFolderId(link);
+    
+    if (folderId) {
+      console.log('📁 Loading folder ID:', folderId);
+      // Embed Google Drive folder view
+      const embedUrl = `https://drive.google.com/embeddedfolderview?id=${folderId}#grid`;
+      previewEl.innerHTML = `<iframe src="${embedUrl}" frameborder="0"></iframe>`;
+    } else {
+      console.log('📁 Loading direct link');
+      // Try embedding the link directly
+      previewEl.innerHTML = `<iframe src="${link}" frameborder="0"></iframe>`;
+    }
+  }
+  
+  function openGoogleDriveExternal() {
+    console.log('🌐 Opening Google Drive externally');
+    
+    if (!currentBuildingInfo || !currentBuildingInfo.link) {
+      alert('Link mövcud deyil');
+      return;
+    }
+    
+    const link = currentBuildingInfo.link;
+    
+    // Open in new tab
+    const newWindow = window.open(link, '_blank', 'width=1200,height=800,resizable=yes,scrollbars=yes');
+    
+    if (!newWindow) {
+      console.error('❌ Popup blocked');
+      alert('Popup bloklandı! Brauzerdə popup-lara icazə verin.');
+    } else {
+      console.log('✅ Opened successfully');
+    }
+  }
+  
+  function closeBuildingPanel() {
+    const panel = document.getElementById('building-details-panel');
+    const previewEl = document.getElementById('inline-image-preview');
+    
+    // Hide panel
+    panel.classList.remove('active');
+    
+    // Clear preview
+    if (previewEl) {
+      previewEl.innerHTML = '<div class="loading-spinner">⏳ Yüklənir...</div>';
+    }
+    
+    currentBuildingInfo = null;
+  }
+  
+  // ==========================================
+  // PANEL DRAG & RESIZE FUNCTIONALITY
+  // ==========================================
+  
+  let isDraggingPanel = false;
+  let isResizingPanel = false;
+  let panelDragStart = { x: 0, y: 0 };
+  let panelStartPos = { x: 0, y: 0 };
+  let panelStartSize = { width: 0, height: 0 };
+  
+  function initializePanelDragResize() {
+    const panel = document.getElementById('building-details-panel');
+    const header = document.getElementById('panel-header');
+    const resizeHandle = document.getElementById('panel-resize-handle');
+    
+    // Dragging functionality
+    header.addEventListener('mousedown', (e) => {
+      // Don't drag if clicking the close button
+      if (e.target.classList.contains('building-panel-close')) return;
+      
+      isDraggingPanel = true;
+      panel.classList.add('dragging');
+      
+      panelDragStart.x = e.clientX;
+      panelDragStart.y = e.clientY;
+      
+      const rect = panel.getBoundingClientRect();
+      panelStartPos.x = rect.left;
+      panelStartPos.y = rect.top;
+      
+      e.preventDefault();
+    });
+    
+    // Resizing functionality
+    resizeHandle.addEventListener('mousedown', (e) => {
+      isResizingPanel = true;
+      
+      panelDragStart.x = e.clientX;
+      panelDragStart.y = e.clientY;
+      
+      panelStartSize.width = panel.offsetWidth;
+      panelStartSize.height = panel.offsetHeight;
+      
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    
+    // Mouse move handler
+    document.addEventListener('mousemove', (e) => {
+      if (isDraggingPanel) {
+        const deltaX = e.clientX - panelDragStart.x;
+        const deltaY = e.clientY - panelDragStart.y;
+        
+        let newX = panelStartPos.x + deltaX;
+        let newY = panelStartPos.y + deltaY;
+        
+        // Keep panel within viewport
+        const maxX = window.innerWidth - panel.offsetWidth;
+        const maxY = window.innerHeight - panel.offsetHeight;
+        
+        newX = Math.max(0, Math.min(newX, maxX));
+        newY = Math.max(0, Math.min(newY, maxY));
+        
+        panel.style.left = newX + 'px';
+        panel.style.top = newY + 'px';
+        panel.style.right = 'auto';
+        panel.style.bottom = 'auto';
+      }
+      
+      if (isResizingPanel) {
+        const deltaX = e.clientX - panelDragStart.x;
+        const deltaY = e.clientY - panelDragStart.y;
+        
+        let newWidth = panelStartSize.width + deltaX;
+        let newHeight = panelStartSize.height + deltaY;
+        
+        // Apply constraints
+        newWidth = Math.max(350, Math.min(newWidth, window.innerWidth * 0.9));
+        newHeight = Math.max(400, Math.min(newHeight, window.innerHeight * 0.9));
+        
+        panel.style.width = newWidth + 'px';
+        panel.style.height = newHeight + 'px';
+      }
+    });
+    
+    // Mouse up handler
+    document.addEventListener('mouseup', () => {
+      if (isDraggingPanel) {
+        isDraggingPanel = false;
+        panel.classList.remove('dragging');
+      }
+      isResizingPanel = false;
+    });
+  }
+  
+  // Initialize drag & resize when page loads
+  document.addEventListener('DOMContentLoaded', () => {
+    initializePanelDragResize();
+  });
+  
+  function extractGoogleDriveFolderId(url) {
+    // Extract folder ID from various Google Drive URL formats
+    const patterns = [
+      /\/folders\/([a-zA-Z0-9_-]+)/,
+      /id=([a-zA-Z0-9_-]+)/,
+      /\/d\/([a-zA-Z0-9_-]+)/
+    ];
+    
+    for (const pattern of patterns) {
+      const match = url.match(pattern);
+      if (match && match[1]) {
+        return match[1];
+      }
+    }
+    return null;
+  }
+  
+  // Removed unused gallery functions
+
+  // ==========================================
+  // SEARCH/FILTER OBJECTS FUNCTION
+  // ==========================================
+  let searchFilter = '';
+  
+  function filterObjects(query) {
+    searchFilter = query.toLowerCase();
+    updateObjectsList();
+  }
+
+  // ==========================================
+  // INITIALIZE SIDEBAR BASED ON USER ROLE
+  // ==========================================
+  function initializeSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const statusBar = document.getElementById('status-bar');
+    
+    if (!isAdmin) {
+      // VIEWER MODE - For team members
+      sidebar.innerHTML = `
+        <!-- Status Indicator -->
+        <div id="db-status">⚪ Qoşulur...</div>
+        
+        <h3>🗺️ Bakı Şəhər Xəritəsi</h3>
+        <div style="background: rgba(0,255,204,0.1); border: 1px solid #00ffcc; padding: 12px; border-radius: 8px; margin-bottom: 14px;">
+          <div style="font-size: 12px; line-height: 1.6; color: #eee;">
+            <strong style="color: #00ffcc;">👋 Xoş gəldiniz, ${userName || 'İstifadəçi'}!</strong><br><br>
+            
+            <strong>🖱️ Siçan İdarəsi:</strong><br>
+            • <strong>Klik</strong> - Binaları seç<br>
+            • <strong>Sürüklə</strong> - Xəritədə hərəkət et<br>
+            • <strong>Kaydır</strong> - Yaxınlaşdır/Uzaqlaşdır<br><br>
+            
+            <strong>📱 Toxunma İdarəsi:</strong><br>
+            • <strong>Bir barmaq sürüklə</strong> - Xəritəni hərəkət etdir<br>
+            • <strong>İki barmaq sürüklə</strong> - Xəritəni döndər və əy<br>
+            • <strong>Sıxışdır</strong> - Yaxınlaşdır/Uzaqlaşdır<br>
+            • <strong>İki dəfə toxun</strong> - Yaxınlaşdır<br><br>
+            
+            <strong>✨ Xüsusiyyətlər:</strong><br>
+            • Aşağıda binaları axtar<br>
+            • İşıqlandırmaq üçün binalara klik et<br>
+            • Yolları və kəsik zonalarını gör
+          </div>
+        </div>
+
+        <hr style="border-color:#333; margin:14px 0;">
+
+        <div class="control-group">
+          <label>🔍 Bina Axtar</label>
+          <input id="search-box" type="text" placeholder="Bina adını yazın..." oninput="filterObjects(this.value)">
+        </div>
+
+        <div class="control-group">
+          <label>📊 Binalar (<span id="count">0</span>)</label>
+          <div id="objects-list" style="max-height:250px; overflow:auto; font-size:11px; background:rgba(255,255,255,0.05); padding:6px; border-radius:8px;">
+            <em style="color:#666;">Yüklənir...</em>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>🛣️ Yollar (<span id="track-count">0</span>)</label>
+          <div id="tracks-list" style="max-height:150px; overflow:auto; font-size:11px; background:rgba(255,255,255,0.05); padding:6px; border-radius:8px;">
+            <em style="color:#666;">Yüklənir...</em>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>✂️ Kəsik Zonaları (<span id="cut-count">0</span>)</label>
+          <div id="cuts-list" style="max-height:100px; overflow:auto; font-size:11px; background:rgba(255,255,255,0.05); padding:6px; border-radius:8px;">
+            <em style="color:#666;">Yüklənir...</em>
+          </div>
+        </div>
+      `;
+      
+      // Disable status bar for viewers
+      if (statusBar) statusBar.style.display = 'none';
+      
+      // Disable placement/track/cut modes
+      isPlacing = false;
+      isTrackMode = false;
+      isCutMode = false;
+    }
+    // else: Keep original sidebar HTML for admin (Vahid)
+  }
+
+  // ==========================================
+  // 1. FIREBASE CONFIGURATION
+  // REPLACE THIS WITH YOUR OWN FIREBASE CONFIG
+  // ==========================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyArb5Bmm46rIwmtcCZ1_lJ0IoK34G8Ic_Y",
+    authDomain: "timepavilion-1ee14.firebaseapp.com",
+    databaseURL: "https://timepavilion-1ee14-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "timepavilion-1ee14",
+    storageBucket: "timepavilion-1ee14.firebasestorage.app",
+    messagingSenderId: "672742471053",
+    appId: "1:672742471053:web:0c3fbec022d27e1f0bb9c4"
+  };
+
+  // Initialize Firebase
+  let db = null;
+  try {
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+    console.log("✅ Firebase Initialized");
+  } catch(e) {
+    console.error("❌ Firebase Init Error:", e);
+    // Status element might not exist yet, will be updated later
+    setTimeout(() => {
+      const dbStatus = document.getElementById('db-status');
+      if (dbStatus) {
+        dbStatus.textContent = "⚠️ Firebase Config Error";
+        dbStatus.style.color = "red";
+      }
+    }, 100);
+  }
+
+  // Global flag to prevent loops (Server -> Client -> Server)
+  let ignoreDatabaseUpdate = false;
+  let saveTimeout = null;
+
+  // ==========================================
+  // MAP & APP SETUP
+  // ==========================================
+
+  const map = new maplibregl.Map({
+    container: 'map',
+    style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+    center: [49.84, 40.37],
+    zoom: 13.5,
+    pitch: 50,
+    bearing: -10,
+    antialias: true
+  });
+
+  const DEFAULT_INFO_LINK = 'https://drive.google.com';
+
+  let placedFeatures = [];
+  let tracks = [];
+  let cuts = [];
+
+  let isPlacing = false;
+  let isTrackMode = false;
+  let isCutMode = false;
+
+  let isDrawing = false;
+  let drawStartPoint = null;
+
+  let selectedFeature = null;
+  let selectedFeatures = []; // For multi-select
+  let copiedFeatures = []; // For copy/paste
+  let isDragging = false;
+  let dragStartPoint = null;
+  let resizeHandle = null;
+
+  // Height drag
+  let isHeightDragging = false;
+  let heightDragStartY = null;
+  let heightDragStartHeight = null;
+
+  // Track drawing state
+  let trackDrawing = false;
+  let trackPoints = [];
+  let trackPreviewPoint = null;
+
+  let cutDrawing = false;
+  let cutPoints = [];
+  let cutPreviewPoint = null;
+
+  // Track editing state
+  let editingTrack = null;
+  let editingTrackOriginal = null;
+  let draggingPointIndex = null;
+
+  // Building editing state
+  let isResizing = false;
+
+  let hoverPopup = null;
+  
+  // Building details panel state
+  let currentBuildingInfo = null;
+  
+  // Firebase sync tracking
+  let lastUpdateTime = 0;
+
+  // ==========================================
+  // FIREBASE SYNC FUNCTIONS
+  // ==========================================
+
+  function saveToFirebase() {
+    if (!db) return;
+    // Viewers can save highlight changes, but admin can save everything
+    if (ignoreDatabaseUpdate) return; // Don't save if we just loaded from DB
+
+    const status = document.getElementById('db-status');
+    if (status) {
+      status.textContent = "💾 Saving...";
+      status.className = "saving";
+    }
+
+    // Debounce: Wait 500ms after last change to actually save
+    // This prevents hitting the database 60 times a second while dragging
+    if (saveTimeout) clearTimeout(saveTimeout);
+    
+    saveTimeout = setTimeout(() => {
+      // Block incoming updates while we're saving
+      ignoreDatabaseUpdate = true;
+      
+      const currentTime = Date.now();
+      lastUpdateTime = currentTime; // Track our own save time
+      
+      const dataToSave = {
+        buildings: placedFeatures,
+        tracks: tracks,
+        cuts: cuts,
+        lastUpdated: currentTime,
+        _secret: 'baku_secure_2024_key_xyz789'
+      };
+
+      // CRITICAL FIX: Use update() instead of set() to preserve assets data
+      // set() replaces entire node, update() only modifies specified fields
+      db.ref('baku_city_data').update(dataToSave)
+        .then(() => {
+          if (status) {
+            status.textContent = "🟢 Online (Synced)";
+            status.className = "connected";
+          }
+          console.log('✅ Saved to Firebase:', dataToSave.buildings.length, 'buildings,', dataToSave.tracks.length, 'tracks');
+          
+          // Re-enable updates after short delay
+          setTimeout(() => {
+            ignoreDatabaseUpdate = false;
+          }, 1000);
+        })
+        .catch((err) => {
+          console.error("❌ Save failed:", err);
+          if (status) {
+            status.textContent = "⚠️ Save Failed";
+            status.style.color = "red";
+          }
+          ignoreDatabaseUpdate = false; // Re-enable on error
+        });
+    }, 500);
+  }
+
+  // ==========================================
+  // MAP LOAD
+  // ==========================================
+
+  map.on('load', () => {
+    map.addSource('user-objects', { type:'geojson', data:{ type:'FeatureCollection', features:[] }});
+    map.addSource('temp-drawing', { type:'geojson', data:{ type:'FeatureCollection', features:[] }});
+    map.addSource('resize-handles', { type:'geojson', data:{ type:'FeatureCollection', features:[] }});
+
+    // Track data sources
+    map.addSource('tracks-data', { type:'geojson', data:{ type:'FeatureCollection', features:[] }}); // Raw data for editing
+    map.addSource('display-tracks', { type:'geojson', data:{ type:'FeatureCollection', features:[] }}); // Segmented visual tracks
+
+    map.addSource('temp-track', { type:'geojson', data:{ type:'FeatureCollection', features:[] }});
+    map.addSource('cuts', { type:'geojson', data:{ type:'FeatureCollection', features:[] }});
+    map.addSource('temp-cut', { type:'geojson', data:{ type:'FeatureCollection', features:[] }});
+    map.addSource('track-edit-points', { type:'geojson', data:{ type:'FeatureCollection', features:[] }});
+    map.addSource('track-edit-line', { type:'geojson', data:{ type:'FeatureCollection', features:[] }});
+
+    // Add 3D objects layer
+    map.addLayer({
+      id:'user-objects-3d',
+      type:'fill-extrusion',
+      source:'user-objects',
+      paint:{
+        'fill-extrusion-color': [
+          'case',
+          ['==', ['get','selected'], true], '#ff0055',
+          ['==', ['get','gameLocked'], true], '#106025', 
+          '#00a8ff'
+        ],
+        'fill-extrusion-height':['get','height'],
+        'fill-extrusion-base':0,
+        'fill-extrusion-opacity':0.9
+      }
+    });
+
+    // Temp drawing layers
+    map.addLayer({
+      id:'temp-drawing-layer',
+      type:'fill-extrusion',
+      source:'temp-drawing',
+      paint:{
+        'fill-extrusion-color':'#ffcc00',
+        'fill-extrusion-height':['get','height'],
+        'fill-extrusion-opacity':0.35
+      }
+    });
+    map.addLayer({
+      id:'temp-drawing-outline',
+      type:'line',
+      source:'temp-drawing',
+      paint:{ 'line-color':'#ffcc00', 'line-width':3, 'line-dasharray':[2,2] }
+    });
+
+    // Resize handles
+    map.addLayer({
+      id:'resize-handles-layer',
+      type:'circle',
+      source:'resize-handles',
+      paint:{
+        'circle-radius':10,
+        'circle-color':'#00ffcc',
+        'circle-stroke-width':3,
+        'circle-stroke-color':'#fff',
+        'circle-opacity':0.9
+      }
+    });
+
+    // Track Visuals
+    map.addLayer({
+      id:'track-segments-glow',
+      type:'line',
+      source:'display-tracks',
+      layout:{ 
+        'line-cap':'round',
+        'line-join':'round'
+      },
+      paint:{ 
+        'line-width': [
+          'interpolate', ['linear'], ['zoom'],
+          10, 12,
+          15, 18,
+          20, 25
+        ],
+        'line-opacity':0.7,
+        'line-blur': 6,
+        'line-color': '#ccaa00'  // Consistent yellow/gold color - no density-based changes
+      }
+    }, 'user-objects-3d');
+    
+    map.addLayer({
+      id:'track-segments-core',
+      type:'line',
+      source:'display-tracks',
+      layout:{ 
+        'line-cap':'round',
+        'line-join':'round'
+      },
+      paint:{ 
+        'line-width': [
+          'interpolate', ['linear'], ['zoom'],
+          10, 5,
+          15, 8,
+          20, 12
+        ],
+        'line-opacity': 1,
+        'line-color': '#ccaa00'  // Consistent yellow/gold color - no density-based changes
+      }
+    }, 'user-objects-3d');
+
+    // Saved cuts - smooth orange/red dashed line
+    map.addLayer({
+      id:'cuts-glow',
+      type:'line',
+      source:'cuts',
+      layout:{ 'line-cap':'round', 'line-join':'round' },
+      paint:{ 
+        'line-width': [
+          'interpolate', ['linear'], ['zoom'],
+          10, 10,
+          15, 14,
+          20, 18
+        ],
+        'line-opacity':0.4, 
+        'line-color':'#ff6600',  // Orange-red
+        'line-blur': 3,
+        'line-dasharray':[3, 2]  // Smooth dash pattern
+      }
+    }, 'user-objects-3d');
+    map.addLayer({
+      id:'cuts-core',
+      type:'line',
+      source:'cuts',
+      layout:{ 'line-cap':'round', 'line-join':'round' },
+      paint:{ 
+        'line-width': [
+          'interpolate', ['linear'], ['zoom'],
+          10, 4,
+          15, 6,
+          20, 8
+        ],
+        'line-color':'#ff4400',  // Bright orange-red
+        'line-dasharray':[3, 2]  // Smooth dash pattern
+      }
+    }, 'user-objects-3d');
+
+    // Temporary track being drawn
+    map.addLayer({
+      id:'temp-track-glow',
+      type:'line',
+      source:'temp-track',
+      layout:{ 'line-cap':'round', 'line-join':'round' },
+      paint:{ 'line-width':10, 'line-opacity':0.25, 'line-color':'#ffcc00' }
+    }, 'user-objects-3d');
+    map.addLayer({
+      id:'temp-track-core',
+      type:'line',
+      source:'temp-track',
+      layout:{ 'line-cap':'round', 'line-join':'round' },
+      paint:{ 'line-width':5, 'line-color':'#ffcc00' }
+    }, 'user-objects-3d');
+
+    // Temporary cut being drawn
+    map.addLayer({
+      id:'temp-cut-glow',
+      type:'line',
+      source:'temp-cut',
+      layout:{ 'line-cap':'round', 'line-join':'round' },
+      paint:{ 'line-width':12, 'line-opacity':0.25, 'line-color':'#ff5500', 'line-dasharray':[0.5,1.5] }
+    }, 'user-objects-3d');
+    map.addLayer({
+      id:'temp-cut-core',
+      type:'line',
+      source:'temp-cut',
+      layout:{ 'line-cap':'round', 'line-join':'round' },
+      paint:{ 'line-width':6, 'line-color':'#ff5500', 'line-dasharray':[1,1.5] }
+    }, 'user-objects-3d');
+
+    // Track editing visualization
+    map.addLayer({
+      id:'track-edit-line',
+      type:'line',
+      source:'track-edit-line',
+      layout:{ 'line-cap':'round', 'line-join':'round' },
+      paint:{ 'line-width':6, 'line-color':'#ffaa00', 'line-opacity':0.8 }
+    });
+    map.addLayer({
+      id:'track-edit-points',
+      type:'circle',
+      source:'track-edit-points',
+      paint:{
+        'circle-radius':10,
+        'circle-color':'#ffaa00',
+        'circle-stroke-width':3,
+        'circle-stroke-color':'#fff'
+      }
+    });
+
+    setupInteractions();
+    
+    // ==========================================
+    // SETUP SIDEBAR BASED ON USER ROLE
+    // ==========================================
+    initializeSidebar();
+
+    // Update status after sidebar is initialized
+    const dbStatus = document.getElementById('db-status');
+    if (dbStatus && db) {
+      dbStatus.textContent = "⚪ Connecting to Firebase...";
+      dbStatus.className = "";
+    }
+
+    // ==========================================
+    // INITIAL DATABASE LOAD
+    // ==========================================
+    if(db) {
+      db.ref('baku_city_data').on('value', (snapshot) => {
+        const val = snapshot.val();
+        if (val) {
+          // Skip if this is our own update (within 2 seconds of our last save)
+          const serverUpdateTime = val.lastUpdated || 0;
+          if (serverUpdateTime <= lastUpdateTime + 2000) {
+            console.log('⏭️ Skipping own update from Firebase');
+            return;
+          }
+          
+          console.log('📥 Loading data from Firebase:', val.buildings?.length || 0, 'buildings');
+          lastUpdateTime = serverUpdateTime;
+          ignoreDatabaseUpdate = true; // Stop save cycle
+          
+          placedFeatures = val.buildings || [];
+          tracks = val.tracks || [];
+          cuts = val.cuts || [];
+          
+          // Force visual update without triggering save
+          map.getSource('user-objects').setData({type:'FeatureCollection', features:placedFeatures});
+          map.getSource('cuts').setData({type:'FeatureCollection', features:cuts});
+          
+          // We must call the density calculator for tracks
+          // But we have to be careful not to trigger saveToFirebase inside it
+          updateTracks(true); // pass flag 'true' to skip save
+          updateObjectsList();
+          updateCutsList();
+          
+          // Determine ID for next objects (admin only)
+          if(placedFeatures.length > 0 && isAdmin) {
+            const lastId = placedFeatures[placedFeatures.length-1].properties.id;
+            const objIdInput = document.getElementById('obj-id');
+            if (objIdInput) objIdInput.value = incrementID(lastId);
+          }
+
+          const dbStatus = document.getElementById('db-status');
+          if (dbStatus) {
+            dbStatus.textContent = "🟢 Online (Synced)";
+            dbStatus.className = "connected";
+          }
+
+          // Re-enable saves after 1 second
+          setTimeout(() => {
+            ignoreDatabaseUpdate = false;
+          }, 1000);
+        }
+      });
+    }
+  });
+
+  function setupInteractions(){
+    // Simple click handler for building selection - works for ALL users
+    map.on('click', (e)=>{
+      // Don't handle if in track edit mode
+      if (editingTrack) return;
+      
+      // Don't handle in track or cut drawing modes
+      if (isTrackMode || isCutMode) return;
+      
+      // Check for building clicks
+      const objF = map.queryRenderedFeatures(e.point, {layers:['user-objects-3d']});
+      
+      if (objF.length){
+        // Building was clicked
+        const f = objF[0];
+        const buildingId = f.properties.id || 'Unnamed';
+        const linkHref = (f.properties.link && f.properties.link.trim()) || DEFAULT_INFO_LINK;
+        
+        console.log('🏢 Building clicked:', buildingId);
+        console.log('🔗 Link from properties:', f.properties.link);
+        console.log('🔗 Link after processing:', linkHref);
+        
+        // Store building info for the panel
+        currentBuildingInfo = {
+          id: buildingId,
+          link: linkHref
+        };
+        
+        console.log('💾 Stored currentBuildingInfo:', currentBuildingInfo);
+        
+        // Show the building details panel
+        showBuildingPanel(buildingId, linkHref);
+        
+        // Select the feature (for visibility)
+        const isCtrlClick = e.originalEvent && (e.originalEvent.ctrlKey || e.originalEvent.metaKey);
+        selectFeature(f.properties.id, isCtrlClick);
+        
+        return;
+      } else {
+        // Clicked on empty space - only deselect feature, keep panel open
+        if (!isPlacing && selectedFeature){
+          deselectFeature();
+        }
+        // Panel stays open so user can keep exploring buildings
+        // User must click X to close the panel
+      }
+    });
+
+    map.on('mousedown', (e)=>{
+      // Track editing mode - handle first
+      if (editingTrack){
+        const pointFeatures = map.queryRenderedFeatures(e.point, {layers:['track-edit-points']});
+        if (pointFeatures.length){
+          e.preventDefault();
+          const idx = pointFeatures[0].properties.index;
+          
+          // Right-click or Ctrl+click to delete point
+          if (e.originalEvent.button === 2 || e.originalEvent.ctrlKey){
+            deleteTrackPoint(idx);
+            return;
+          }
+          
+          // Left-click to drag
+          draggingPointIndex = idx;
+          map.dragPan.disable();
+          map.getCanvas().style.cursor = 'move';
+          return;
+        }
+        
+        // Click on line to add new point
+        const lineFeatures = map.queryRenderedFeatures(e.point, {layers:['track-edit-line']});
+        if (lineFeatures.length){
+          e.preventDefault();
+          addTrackPointAtPosition(e.lngLat);
+          return;
+        }
+        return; // In track edit mode, don't handle other interactions
+      }
+
+      // Check for building clicks for editing (ADMIN ONLY in placement mode)
+      const objF = map.queryRenderedFeatures(e.point, {layers:['user-objects-3d']});
+
+      // Track drawing mode
+      if (isTrackMode){
+        e.preventDefault();
+        if (!trackDrawing){
+          trackDrawing = true;
+          trackPoints = [[e.lngLat.lng, e.lngLat.lat]];
+          updateTrackDrawingUI();
+        } else {
+          trackPoints.push([e.lngLat.lng, e.lngLat.lat]);
+          updateTrackDrawingUI();
+        }
+        updateTempTrack();
+        return;
+      }
+
+      // Cut drawing mode
+      if (isCutMode){
+        e.preventDefault();
+        if (!cutDrawing){
+          cutDrawing = true;
+          cutPoints = [[e.lngLat.lng, e.lngLat.lat]];
+          updateCutDrawingUI();
+        } else {
+          cutPoints.push([e.lngLat.lng, e.lngLat.lat]);
+          updateCutDrawingUI();
+        }
+        updateTempCut();
+        return;
+      }
+
+      // Placement mode - handle building editing (ADMIN ONLY)
+      if (!isPlacing) return;
+      
+      e.preventDefault();
+
+      // PRIORITY 1: Check resize handles first (only for admin)
+      if (isAdmin && selectedFeature && !selectedFeature.properties.locked){
+        const handleF = map.queryRenderedFeatures(e.point, {layers:['resize-handles-layer']});
+        if (handleF.length){
+          resizeHandle = handleF[0].properties.corner;
+          isResizing = true;
+          isDragging = false;
+          isHeightDragging = false;
+          dragStartPoint = {lng: e.lngLat.lng, lat: e.lngLat.lat};
+          map.dragPan.disable();
+          map.getCanvas().style.cursor = 'nwse-resize';
+          return;
+        }
+      }
+
+      // PRIORITY 2: Check for building selection and drag
+      if (objF.length){
+        // Check for Ctrl key for multi-select
+        const isCtrlClick = e.originalEvent.ctrlKey || e.originalEvent.metaKey;
+        selectFeature(objF[0].properties.id, isCtrlClick);
+
+        // Don't allow editing if not admin or if locked
+        if (!isAdmin || (selectedFeature && selectedFeature.properties.locked)){
+          return;
+        }
+
+        // Alt+Click for height adjustment
+        if (e.originalEvent.altKey && selectedFeature){
+          isHeightDragging = true;
+          isDragging = false;
+          isResizing = false;
+          heightDragStartY = e.point.y;
+          heightDragStartHeight = selectedFeature.properties.height || 50;
+          map.dragPan.disable();
+          map.getCanvas().style.cursor = 'ns-resize';
+          return;
+        }
+
+        // Regular drag to move building
+        isDragging = true;
+        isResizing = false;
+        isHeightDragging = false;
+        dragStartPoint = {lng: e.lngLat.lng, lat: e.lngLat.lat};
+        map.dragPan.disable();
+        map.getCanvas().style.cursor = 'move';
+        return;
+      }
+
+      // PRIORITY 3: Start drawing new building
+      deselectFeature();
+      isDrawing = true;
+      isDragging = false;
+      isResizing = false;
+      isHeightDragging = false;
+      drawStartPoint = {lng:e.lngLat.lng, lat:e.lngLat.lat};
+      map.dragPan.disable();
+      map.getCanvas().style.cursor = 'crosshair';
+    });
+
+    map.on('mousemove', (e)=>{
+      // Track editing: dragging point
+      if (editingTrack && draggingPointIndex !== null){
+        editingTrack.geometry.coordinates[draggingPointIndex] = [e.lngLat.lng, e.lngLat.lat];
+        updateTrackEditVisualization();
+        return;
+      }
+
+      // Track drawing mode
+      if (isTrackMode && trackDrawing){
+        trackPreviewPoint = [e.lngLat.lng, e.lngLat.lat];
+        updateTempTrack();
+        return;
+      }
+
+      // Cut drawing mode
+      if (isCutMode && cutDrawing){
+        cutPreviewPoint = [e.lngLat.lng, e.lngLat.lat];
+        updateTempCut();
+        return;
+      }
+
+      // Placement mode editing actions
+      if (isPlacing){
+        // Height dragging (Alt+Drag)
+        if (isHeightDragging && selectedFeature){
+          const dy = (heightDragStartY - e.point.y);
+          let newH = heightDragStartHeight + dy * 0.5;
+          newH = Math.max(5, Math.min(500, newH));
+          selectedFeature.properties.height = Math.round(newH);
+          const heightEl = document.getElementById('selected-height');
+          if (heightEl) heightEl.textContent = selectedFeature.properties.height;
+          updateMap();
+          return;
+        }
+
+        // Resizing building
+        if (isResizing && selectedFeature && resizeHandle !== null){
+          resizeSelectedFeature(e.lngLat);
+          return;
+        }
+
+        // Moving building
+        if (isDragging && selectedFeature){
+          moveSelectedFeature(e.lngLat);
+          return;
+        }
+
+        // Drawing new building
+        if (isDrawing && drawStartPoint){
+          const rect = createRectangle(drawStartPoint, e.lngLat);
+          map.getSource('temp-drawing').setData({type:'FeatureCollection', features:[rect]});
+          return;
+        }
+      }
+
+      // Cursor management and hover popups (always active)
+      if (editingTrack){
+        const pointFeatures = map.queryRenderedFeatures(e.point, {layers:['track-edit-points']});
+        const lineFeatures = map.queryRenderedFeatures(e.point, {layers:['track-edit-line']});
+        if (pointFeatures.length){
+          map.getCanvas().style.cursor = 'move';
+        } else if (lineFeatures.length){
+          map.getCanvas().style.cursor = 'copy'; // indicates you can add a point
+        } else {
+          map.getCanvas().style.cursor = '';
+        }
+        return;
+      }
+
+      const handleF = map.queryRenderedFeatures(e.point, {layers:['resize-handles-layer']});
+      const objF = map.queryRenderedFeatures(e.point, {layers:['user-objects-3d']});
+      if (handleF.length){
+        map.getCanvas().style.cursor = 'nwse-resize';
+      } else if (objF.length){
+        // Change cursor to pointer when hovering over buildings
+        map.getCanvas().style.cursor = 'pointer';
+      } else {
+        map.getCanvas().style.cursor = (isPlacing || isTrackMode || isCutMode)?'crosshair':'';
+      }
+    });
+
+    map.on('mouseup', (e)=>{
+      if (draggingPointIndex !== null){
+        draggingPointIndex = null;
+        map.dragPan.enable();
+        map.getCanvas().style.cursor = '';
+        return;
+      }
+      finishAllDrags(e);
+    });
+    
+    window.addEventListener('mouseup', (e)=>{
+      if (draggingPointIndex !== null){
+        draggingPointIndex = null;
+        map.dragPan.enable();
+        return;
+      }
+      finishAllDrags(e, true);
+    });
+    
+    window.addEventListener('blur', ()=>cancelAllInteractions());
+
+    map.on('dblclick', (e)=>{
+      if (isTrackMode && trackDrawing){
+        e.preventDefault();
+        saveTrack();
+      }
+      if (isCutMode && cutDrawing){
+        e.preventDefault();
+        saveCut();
+      }
+    });
+
+    map.on('wheel', (e)=>{
+      if (!isPlacing) return;
+      const objF = map.queryRenderedFeatures(e.point, {layers:['user-objects-3d']});
+      if (!objF.length) return;
+      const fid = objF[0].properties.id;
+
+      if (!selectedFeature || selectedFeature.properties.id !== fid){
+        if (!e.originalEvent.altKey) return;
+        selectFeature(fid);
+      }
+
+      e.preventDefault();
+      const f = placedFeatures.find(x=>x.properties.id===fid);
+      const delta = e.originalEvent.deltaY>0 ? -5 : 5;
+      f.properties.height = Math.max(5, Math.min(500, f.properties.height + delta));
+      if (selectedFeature && selectedFeature.properties.id===fid){
+        document.getElementById('selected-height').textContent = f.properties.height;
+      }
+      updateMap();
+    }, {passive:false});
+
+    document.addEventListener('keydown', (e)=>{
+      // Copy/Paste shortcuts (Ctrl+C / Ctrl+V)
+      if ((e.ctrlKey || e.metaKey) && e.key === 'c' && !e.shiftKey) {
+        // Don't interfere with text input fields
+        if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          copySelected();
+        }
+      }
+      
+      if ((e.ctrlKey || e.metaKey) && e.key === 'v' && !e.shiftKey) {
+        // Don't interfere with text input fields
+        if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          pasteBuildings();
+        }
+      }
+      
+      if (isTrackMode){
+        if (e.key==='Escape') clearTrack();
+        else if (e.key==='Enter' && trackDrawing) saveTrack();
+      }
+
+      if (isCutMode){
+        if (e.key==='Escape') clearCut();
+        else if (e.key==='Enter' && cutDrawing) saveCut();
+      }
+      
+      if (editingTrack){
+        if (e.key==='Escape') cancelTrackEdit();
+        else if (e.key==='Enter') saveTrackEdits();
+      }
+
+      if (!isPlacing || !selectedFeature) return;
+      if (e.key==='ArrowLeft'){ e.preventDefault(); rotateSelected(-5); }
+      if (e.key==='ArrowRight'){ e.preventDefault(); rotateSelected(5); }
+      if (e.key==='ArrowUp'){ e.preventDefault(); selectedFeature.properties.height=Math.min(500,selectedFeature.properties.height+10); document.getElementById('selected-height').textContent=selectedFeature.properties.height; updateMap(); }
+      if (e.key==='ArrowDown'){ e.preventDefault(); selectedFeature.properties.height=Math.max(5,selectedFeature.properties.height-10); document.getElementById('selected-height').textContent=selectedFeature.properties.height; updateMap(); }
+    });
+
+    map.getCanvas().addEventListener('contextmenu', (ev)=>{
+      if (selectedFeature){ ev.preventDefault(); deleteSelected(); }
+    });
+  }
+
+  function finishAllDrags(e){
+    // Handle drawing completion
+    if (isDrawing && drawStartPoint){
+      const startP = map.project([drawStartPoint.lng, drawStartPoint.lat]);
+      const endP = e.point || map.project([e.lngLat.lng, e.lngLat.lat]);
+      const dist = Math.sqrt(Math.pow(endP.x-startP.x,2)+Math.pow(endP.y-startP.y,2));
+
+      if (dist>10){
+        const objID = document.getElementById('obj-id').value.trim() || 'Unnamed';
+        const height = parseInt(document.getElementById('obj-height').value)||50;
+        const rect = createRectangle(drawStartPoint, e.lngLat||{lng:endP.lng, lat:endP.lat});
+        rect.properties.id = objID;
+        rect.properties.height = height;
+        rect.properties.rotation = 0;
+        rect.properties.locked = false;
+        rect.properties.gameLocked = false;
+        rect.properties.selected = false;
+        rect.properties.link = '';
+        placedFeatures.push(rect);
+        document.getElementById('obj-id').value = incrementID(objID);
+        updateMap();
+      }
+
+      isDrawing = false;
+      drawStartPoint = null;
+      map.getSource('temp-drawing').setData({type:'FeatureCollection', features:[]});
+      map.dragPan.enable();
+      map.getCanvas().style.cursor = (isPlacing||isTrackMode||isCutMode)?'crosshair':'';
+      return;
+    }
+
+    // Handle editing completion (drag, resize, height)
+    if (isDragging || isResizing || isHeightDragging){
+      updateMap(); 
+      
+      // Reset all editing states
+      isDragging = false;
+      isResizing = false;
+      isHeightDragging = false;
+      resizeHandle = null;
+      dragStartPoint = null;
+      heightDragStartY = null;
+      heightDragStartHeight = null;
+      
+      // Re-enable map interactions
+      map.dragPan.enable();
+      map.getCanvas().style.cursor = (isPlacing||isTrackMode||isCutMode)?'crosshair':'';
+      
+      // Refresh resize handles if a feature is still selected
+      if (selectedFeature && !selectedFeature.properties.locked) {
+        showResizeHandles(selectedFeature);
+      }
+    }
+  }
+
+  function cancelAllInteractions(){
+    if (isDrawing){
+      isDrawing = false;
+      drawStartPoint = null;
+      map.getSource('temp-drawing').setData({type:'FeatureCollection', features:[]});
+    }
+    if (isDragging || isResizing || isHeightDragging){
+      isDragging = false;
+      isResizing = false;
+      isHeightDragging = false;
+      resizeHandle = null;
+      dragStartPoint = null;
+      heightDragStartY = null;
+      heightDragStartHeight = null;
+    }
+    map.dragPan.enable();
+    map.getCanvas().style.cursor = (isPlacing||isTrackMode||isCutMode)?'crosshair':'';
+  }
+
+  // Add zoom change listener to hide/show resize handles based on zoom level
+  map.on('zoom', () => {
+    if (selectedFeature && !selectedFeature.properties.locked) {
+      showResizeHandles(selectedFeature);
+    }
+  });
+
+  function createRectangle(start, end){
+    const corners = [
+      [start.lng, start.lat],
+      [end.lng, start.lat],
+      [end.lng, end.lat],
+      [start.lng, end.lat],
+      [start.lng, start.lat]
+    ];
+    const height = parseInt(document.getElementById('obj-height').value)||50;
+    return {
+      type:'Feature',
+      geometry:{ type:'Polygon', coordinates:[corners] },
+      properties:{ height }
+    };
+  }
+
+  function showResizeHandles(feature){
+    // Disable resize handles for non-admin users
+    if (!isAdmin) {
+      map.getSource('resize-handles').setData({type:'FeatureCollection',features:[]});
+      return;
+    }
+    
+    if (!feature || feature.properties.locked) {
+      map.getSource('resize-handles').setData({type:'FeatureCollection',features:[]});
+      return;
+    }
+    
+    // Only show resize handles when zoomed in (zoom level > 15)
+    const currentZoom = map.getZoom();
+    if (currentZoom < 15) {
+      map.getSource('resize-handles').setData({type:'FeatureCollection',features:[]});
+      return;
+    }
+    
+    const coords = feature.geometry.coordinates[0];
+    const handles = coords.slice(0,4).map((c,i)=>({
+      type:'Feature',
+      geometry:{type:'Point', coordinates:c},
+      properties:{corner:i}
+    }));
+    map.getSource('resize-handles').setData({type:'FeatureCollection', features:handles});
+  }
+
+  function selectFeature(id, multiSelect = false){
+    // Reset any ongoing interactions
+    isDragging = false;
+    isResizing = false;
+    isHeightDragging = false;
+    resizeHandle = null;
+    dragStartPoint = null;
+    map.dragPan.enable();
+    
+    const feature = placedFeatures.find(f=>f.properties.id===id);
+    if (!feature){ deselectFeature(); return; }
+    
+    // Multi-select mode (Ctrl+Click)
+    if (multiSelect) {
+      // Toggle selection
+      feature.properties.selected = !feature.properties.selected;
+      
+      // Update selectedFeature to the last selected one
+      const allSelected = placedFeatures.filter(f => f.properties.selected);
+      selectedFeature = allSelected.length > 0 ? allSelected[allSelected.length - 1] : null;
+      
+      if (!selectedFeature) {
+        deselectFeature();
+        return;
+      }
+    } else {
+      // Single select mode - deselect all others
+      placedFeatures.forEach(f=>f.properties.selected=false);
+      selectedFeature = feature;
+      selectedFeature.properties.selected=true;
+    }
+    
+    // Update UI elements if they exist (admin mode)
+    const selectedName = document.getElementById('selected-name');
+    const selectedNameInput = document.getElementById('selected-name-input');
+    const selectedSize = document.getElementById('selected-size');
+    const selectedHeight = document.getElementById('selected-height');
+    const selectedRotation = document.getElementById('selected-rotation');
+    const selectedLocked = document.getElementById('selected-locked');
+    const selectedGamelocked = document.getElementById('selected-gamelocked');
+    const selectedLinkInput = document.getElementById('selected-link-input');
+    const linkPreview = document.getElementById('selected-link-preview');
+    const lockBtn = document.getElementById('lock-btn');
+    const gamelockBtn = document.getElementById('gamelock-btn');
+    const selectedInfo = document.getElementById('selected-info');
+    
+    if (selectedName) selectedName.textContent=id;
+    if (selectedNameInput) selectedNameInput.value=id;
+    
+    const bb=turf.bbox(selectedFeature);
+    const w=turf.distance([bb[0],bb[1]],[bb[2],bb[1]],{units:'meters'});
+    const h=turf.distance([bb[0],bb[1]],[bb[0],bb[3]],{units:'meters'});
+    
+    if (selectedSize) selectedSize.textContent=`${Math.round(w)}×${Math.round(h)}`;
+    if (selectedHeight) selectedHeight.textContent=selectedFeature.properties.height;
+    if (selectedRotation) selectedRotation.textContent=Math.round(selectedFeature.properties.rotation||0);
+    if (selectedLocked) selectedLocked.textContent=selectedFeature.properties.locked?'Bəli':'Xeyr';
+    if (selectedGamelocked) selectedGamelocked.textContent=selectedFeature.properties.gameLocked?'Bəli':'Xeyr';
+    
+    const currentLink = selectedFeature.properties.link || '';
+    if (selectedLinkInput) selectedLinkInput.value = currentLink;
+    if (linkPreview){
+      const previewHref = currentLink || DEFAULT_INFO_LINK;
+      linkPreview.href = previewHref;
+      linkPreview.style.opacity = currentLink ? 1 : 0.65;
+    }
+    if (lockBtn) lockBtn.textContent=selectedFeature.properties.locked?'🔓 Kilidi Aç':'🔒 Mövqe/Ölçünü Kilidlə';
+    if (gamelockBtn) gamelockBtn.textContent=selectedFeature.properties.gameLocked?'✨ İşıqlandırmanı Sil':'✨ İşıqlandır (Yaşıl)';
+    if (selectedInfo) selectedInfo.classList.add('active');
+
+    if (!selectedFeature.properties.locked) showResizeHandles(selectedFeature);
+    else map.getSource('resize-handles').setData({type:'FeatureCollection',features:[]});
+
+    // Zoom to selected building
+    const center = turf.center(selectedFeature);
+    map.flyTo({
+      center: center.geometry.coordinates,
+      zoom: Math.max(map.getZoom(), 16),
+      duration: 1000
+    });
+
+    updateMap();
+    updateObjectsList();
+  }
+
+  function deselectFeature(){
+    if (selectedFeature) selectedFeature.properties.selected=false;
+    selectedFeature = null;
+    const nameInput=document.getElementById('selected-name-input');
+    const linkInput=document.getElementById('selected-link-input');
+    if (nameInput) nameInput.value='';
+    if (linkInput) linkInput.value='';
+    const linkPreview=document.getElementById('selected-link-preview');
+    if (linkPreview){
+      linkPreview.href = DEFAULT_INFO_LINK;
+      linkPreview.style.opacity = 0.65;
+    }
+    const selectedInfo = document.getElementById('selected-info');
+    if (selectedInfo) selectedInfo.classList.remove('active');
+    map.getSource('resize-handles').setData({type:'FeatureCollection',features:[]});
+    updateMap();
+    updateObjectsList();
+  }
+
+  function moveSelectedFeature(newPos){
+    if (!isAdmin) return;
+    if (!selectedFeature || selectedFeature.properties.locked) return;
+    if (!dragStartPoint) return;
+    
+    const dx = newPos.lng - dragStartPoint.lng;
+    const dy = newPos.lat - dragStartPoint.lat;
+    
+    // Move all coordinates
+    selectedFeature.geometry.coordinates[0] = selectedFeature.geometry.coordinates[0].map(c => [
+      c[0] + dx,
+      c[1] + dy
+    ]);
+    
+    // Update drag start point for next move
+    dragStartPoint = {lng: newPos.lng, lat: newPos.lat};
+    
+    // Update resize handles
+    showResizeHandles(selectedFeature);
+    
+    // Update map visual
+    if (map.getSource('user-objects')){
+      map.getSource('user-objects').setData({type: 'FeatureCollection', features: placedFeatures});
+    }
+  }
+
+  function resizeSelectedFeature(newPos){
+    if (!isAdmin) return;
+    if (!selectedFeature || selectedFeature.properties.locked) return;
+    if (resizeHandle === null) return;
+    
+    // Get current corners (first 4 points of the polygon)
+    const coords = selectedFeature.geometry.coordinates[0];
+    const corners = coords.slice(0, 4);
+    
+    // Update ONLY the corner being dragged - allow free-form quadrilateral
+    corners[resizeHandle] = [newPos.lng, newPos.lat];
+    
+    // Update geometry (close the polygon by adding first point at end)
+    selectedFeature.geometry.coordinates[0] = [...corners, corners[0]];
+    
+    // Update resize handles to show at new corner positions
+    showResizeHandles(selectedFeature);
+    
+    // Update size display (approximate)
+    const bb = turf.bbox(selectedFeature);
+    const w = turf.distance([bb[0], bb[1]], [bb[2], bb[1]], {units: 'meters'});
+    const h = turf.distance([bb[0], bb[1]], [bb[0], bb[3]], {units: 'meters'});
+    const selectedSize = document.getElementById('selected-size');
+    if (selectedSize) selectedSize.textContent = `${Math.round(w)}×${Math.round(h)}`;
+    
+    // Update map visual
+    if (map.getSource('user-objects')){
+      map.getSource('user-objects').setData({type: 'FeatureCollection', features: placedFeatures});
+    }
+  }
+
+  function deleteSelected(){
+    if (!isAdmin) return; // Viewers cannot delete buildings
+    
+    // Get all selected features
+    const selected = placedFeatures.filter(f => f.properties.selected);
+    
+    if (selected.length === 0) return;
+    
+    // ALWAYS confirm deletion to prevent accidental deletions
+    let confirmMessage;
+    if (selected.length === 1) {
+      confirmMessage = `"${selected[0].properties.id}" binası silinəcək.\n\nƏminsiniz?`;
+    } else {
+      confirmMessage = `${selected.length} bina silinəcək.\n\nDavam etmək istəyirsiniz?`;
+    }
+    
+    if (!confirm(confirmMessage)) {
+      console.log('❌ Deletion cancelled by user');
+      return;
+    }
+    
+    console.log('🗑️ Deleting', selected.length, 'building(s)');
+    
+    // Remove all selected features
+    placedFeatures = placedFeatures.filter(f => !f.properties.selected);
+    
+    console.log('📊 Remaining buildings:', placedFeatures.length);
+    deselectFeature();
+    updateMap();
+  }
+
+  function rotateSelected(deg){
+    if (!isAdmin) return;
+    if (!selectedFeature) return;
+    
+    // Update rotation property
+    const currentRotation = selectedFeature.properties.rotation || 0;
+    let newRotation = (currentRotation + deg) % 360;
+    if (newRotation < 0) newRotation += 360;
+    selectedFeature.properties.rotation = newRotation;
+    
+    // Get the center point of the building
+    const coords = selectedFeature.geometry.coordinates[0];
+    const corners = coords.slice(0, 4);
+    const centerLng = (corners[0][0] + corners[1][0] + corners[2][0] + corners[3][0]) / 4;
+    const centerLat = (corners[0][1] + corners[1][1] + corners[2][1] + corners[3][1]) / 4;
+    
+    // Convert rotation angle to radians
+    const angleRad = deg * Math.PI / 180;
+    const cos = Math.cos(angleRad);
+    const sin = Math.sin(angleRad);
+    
+    // Rotate each corner around the center
+    const newCorners = corners.map(corner => {
+      // Translate corner to origin (relative to center)
+      const dx = corner[0] - centerLng;
+      const dy = corner[1] - centerLat;
+      
+      // Apply rotation
+      const rotatedX = dx * cos - dy * sin;
+      const rotatedY = dx * sin + dy * cos;
+      
+      // Translate back
+      return [centerLng + rotatedX, centerLat + rotatedY];
+    });
+    
+    // Update geometry (close the polygon by adding first point at end)
+    selectedFeature.geometry.coordinates[0] = [...newCorners, newCorners[0]];
+    
+    // Update UI display
+    const selectedRotation = document.getElementById('selected-rotation');
+    if (selectedRotation) {
+      selectedRotation.textContent = Math.round(selectedFeature.properties.rotation);
+    }
+    
+    // Update resize handles to match new corners
+    if (!selectedFeature.properties.locked) {
+      showResizeHandles(selectedFeature);
+    }
+    
+    // Update map visual and save
+    updateMap();
+  }
+  
+  function setRotation(angle){
+    if (!isAdmin) return; // Viewers cannot rotate buildings
+    if (!selectedFeature) return;
+    const current=selectedFeature.properties.rotation||0;
+    rotateSelected(angle-current);
+  }
+
+  function toggleLockSelected(){
+    if (!selectedFeature) return;
+    selectedFeature.properties.locked=!selectedFeature.properties.locked;
+    document.getElementById('selected-locked').textContent=selectedFeature.properties.locked?'Bəli':'Xeyr';
+    document.getElementById('lock-btn').textContent=selectedFeature.properties.locked?'🔓 Kilidi Aç':'🔒 Mövqe/Ölçünü Kilidlə';
+    if (selectedFeature.properties.locked){
+      map.getSource('resize-handles').setData({type:'FeatureCollection',features:[]});
+    } else showResizeHandles(selectedFeature);
+    updateMap();
+  }
+
+  function toggleGameLockSelected(){
+    if (!selectedFeature) return;
+    selectedFeature.properties.gameLocked=!selectedFeature.properties.gameLocked;
+    document.getElementById('selected-gamelocked').textContent=selectedFeature.properties.gameLocked?'Bəli':'Xeyr';
+    document.getElementById('gamelock-btn').textContent=selectedFeature.properties.gameLocked?'✨ İşıqlandırmanı Sil':'✨ İşıqlandır (Yaşıl)';
+    updateMap();
+  }
+
+  function updateSelectedName(value){
+    if (!selectedFeature) return;
+    const newName = value.trim() || 'Unnamed';
+    selectedFeature.properties.id = newName;
+    console.log('📝 Updated name to:', newName);
+    document.getElementById('selected-name').textContent=newName;
+    const nameInput=document.getElementById('selected-name-input');
+    if (nameInput && nameInput.value !== newName){
+      nameInput.value = newName;
+    }
+    updateMap();
+  }
+
+  function updateSelectedLink(value){
+    if (!selectedFeature) return;
+    selectedFeature.properties.link = value.trim();
+    console.log('🔗 Updated link to:', selectedFeature.properties.link);
+    const preview = document.getElementById('selected-link-preview');
+    if (preview){
+      const href = selectedFeature.properties.link || DEFAULT_INFO_LINK;
+      preview.href = href;
+      preview.style.opacity = selectedFeature.properties.link ? 1 : 0.65;
+    }
+    updateMap();
+  }
+
+  function copySelected(){
+    if (!isAdmin) return;
+    
+    // Get all selected features
+    const selected = placedFeatures.filter(f => f.properties.selected);
+    
+    if (selected.length === 0) {
+      alert('Kopyalamaq üçün bina seçin');
+      return;
+    }
+    
+    // Deep copy the selected features
+    copiedFeatures = selected.map(f => JSON.parse(JSON.stringify(f)));
+    
+    // Show feedback
+    const status = document.getElementById('copy-status');
+    if (status) {
+      status.textContent = `✅ ${copiedFeatures.length} bina kopyalandı`;
+      status.style.display = 'block';
+    }
+    
+    console.log('📋 Copied', copiedFeatures.length, 'buildings');
+  }
+
+  function pasteBuildings(){
+    if (!isAdmin) return;
+    
+    if (copiedFeatures.length === 0) {
+      alert('Əvvəlcə bina kopyalayın (Ctrl+C)');
+      return;
+    }
+    
+    // Paste with offset
+    const offset = 0.0001; // Small offset in degrees (roughly 10 meters)
+    
+    copiedFeatures.forEach((copiedFeature, index) => {
+      // Create a new feature based on the copied one
+      const newFeature = JSON.parse(JSON.stringify(copiedFeature));
+      
+      // Generate new unique ID
+      const baseId = copiedFeature.properties.id;
+      let newId = baseId + '_copy';
+      let counter = 1;
+      
+      // Ensure unique ID
+      while (placedFeatures.find(f => f.properties.id === newId)) {
+        newId = baseId + '_copy' + counter;
+        counter++;
+      }
+      
+      newFeature.properties.id = newId;
+      newFeature.properties.selected = false;
+      
+      // Apply offset to all coordinates
+      newFeature.geometry.coordinates[0] = newFeature.geometry.coordinates[0].map(coord => [
+        coord[0] + offset + (index * offset * 0.5),
+        coord[1] + offset + (index * offset * 0.5)
+      ]);
+      
+      // Add to placed features
+      placedFeatures.push(newFeature);
+    });
+    
+    // Update the map
+    updateMap();
+    
+    // Show feedback
+    const status = document.getElementById('copy-status');
+    if (status) {
+      status.textContent = `✅ ${copiedFeatures.length} bina yapışdırıldı`;
+    }
+    
+    console.log('📄 Pasted', copiedFeatures.length, 'buildings');
+  }
+
+
+  function togglePlacementMode(){
+    if (!isAdmin) return; // Non-admin cannot place objects
+    isPlacing=!isPlacing;
+    if (isPlacing) { 
+      isTrackMode=false;
+      isCutMode=false;
+      cancelTrackEdit();
+      clearCut();
+    }
+    updateModeUI();
+  }
+  
+  function toggleTrackMode(){
+    if (!isAdmin) return; // Non-admin cannot draw tracks
+    isTrackMode=!isTrackMode;
+    if (isTrackMode) { 
+      isPlacing=false; 
+      isCutMode=false;
+      deselectFeature();
+      cancelTrackEdit();
+      clearCut();
+    } else {
+      clearTrack();
+    }
+    updateModeUI();
+  }
+
+  function toggleCutMode(){
+    isCutMode=!isCutMode;
+    if (isCutMode){
+      isPlacing=false;
+      isTrackMode=false;
+      deselectFeature();
+      cancelTrackEdit();
+      clearTrack();
+    } else {
+      clearCut();
+    }
+    updateModeUI();
+  }
+  
+  function updateModeUI(){
+    const modeBtn=document.getElementById('mode-btn');
+    const trackBtn=document.getElementById('track-btn');
+    const cutBtn=document.getElementById('cut-btn');
+    const status=document.getElementById('status-bar');
+
+    status.classList.remove('yellow','orange');
+
+    if (isPlacing){
+      modeBtn.textContent='📍 YERLƏŞDİRMƏ REJİMİ: AÇIQ';
+      modeBtn.classList.add('active');
+      map.getCanvas().style.cursor='crosshair';
+      status.classList.add('active');
+      status.classList.remove('yellow');
+    } else { 
+      modeBtn.textContent='📍 YERLƏŞDİRMƏ REJİMİ: QAPATILDI'; 
+      modeBtn.classList.remove('active'); 
+    }
+
+    if (isTrackMode){
+      trackBtn.textContent='🛣️ YOL REJİMİ: AÇIQ';
+      trackBtn.classList.add('active');
+      map.getCanvas().style.cursor='crosshair';
+      status.classList.add('active');
+      status.classList.add('yellow');
+    } else { 
+      trackBtn.textContent='🛣️ YOL REJİMİ: QAPATILDI'; 
+      trackBtn.classList.remove('active'); 
+    }
+
+    if (isCutMode){
+      cutBtn.textContent='✂️ KƏSİK REJİMİ: AÇIQ';
+      cutBtn.classList.add('active');
+      map.getCanvas().style.cursor='crosshair';
+      status.classList.add('active');
+      status.classList.add('orange');
+    } else {
+      cutBtn.textContent='✂️ KƏSİK REJİMİ: QAPATILDI';
+      cutBtn.classList.remove('active');
+    }
+
+    if (!isPlacing && !isTrackMode && !isCutMode) {
+      status.classList.remove('active');
+      map.getCanvas().style.cursor='';
+    }
+  }
+
+  // ========== TRACK DRAWING ==========
+  function updateTempTrack(){
+    const pts = [...trackPoints];
+    if (trackPreviewPoint) pts.push(trackPreviewPoint);
+    if (pts.length<2){
+      map.getSource('temp-track').setData({type:'FeatureCollection',features:[]});
+      return;
+    }
+    const feat={ type:'Feature', geometry:{type:'LineString', coordinates:pts}, properties:{} };
+    map.getSource('temp-track').setData({type:'FeatureCollection',features:[feat]});
+  }
+
+  function updateTrackDrawingUI(){
+    const info = document.getElementById('track-drawing-info');
+    const count = document.getElementById('track-points-count');
+    const saveBtn = document.getElementById('save-track-btn');
+    const undoBtn = document.getElementById('undo-point-btn');
+    
+    if (trackDrawing && trackPoints.length > 0){
+      info.classList.add('active');
+      count.textContent = trackPoints.length;
+      saveBtn.disabled = trackPoints.length < 2;
+      undoBtn.disabled = trackPoints.length < 1;
+    } else {
+      info.classList.remove('active');
+    }
+  }
+
+  // ========== CUT DRAWING ==========
+  function updateTempCut(){
+    const pts = [...cutPoints];
+    if (cutPreviewPoint) pts.push(cutPreviewPoint);
+    if (pts.length<2){
+      map.getSource('temp-cut').setData({type:'FeatureCollection',features:[]});
+      return;
+    }
+    const feat={ type:'Feature', geometry:{type:'LineString', coordinates:pts}, properties:{} };
+    map.getSource('temp-cut').setData({type:'FeatureCollection',features:[feat]});
+  }
+
+  function updateCutDrawingUI(){
+    const info = document.getElementById('cut-drawing-info');
+    const count = document.getElementById('cut-points-count');
+    const saveBtn = document.getElementById('save-cut-btn');
+    const undoBtn = document.getElementById('undo-cut-btn');
+
+    if (cutDrawing && cutPoints.length > 0){
+      info.classList.add('active');
+      count.textContent = cutPoints.length;
+      saveBtn.disabled = cutPoints.length < 2;
+      undoBtn.disabled = cutPoints.length < 1;
+    } else {
+      info.classList.remove('active');
+    }
+  }
+
+  function saveCut(){
+    if (cutPoints.length<2){
+      alert('⚠️ Need at least 2 points to save a cut segment');
+      return;
+    }
+    const id = `Cut_${cuts.length+1}`;
+    cuts.push({
+      type:'Feature',
+      geometry:{type:'LineString', coordinates:[...cutPoints]},
+      properties:{id}
+    });
+
+    cutDrawing=false;
+    cutPoints=[];
+    cutPreviewPoint=null;
+    map.getSource('temp-cut').setData({type:'FeatureCollection',features:[]});
+    updateCutDrawingUI();
+    updateCuts();
+    alert(`✂️ Cut saved as "${id}"`);
+  }
+
+  function undoCutPoint(){
+    if (cutPoints.length>0){
+      cutPoints.pop();
+      updateCutDrawingUI();
+      updateTempCut();
+      if (!cutPoints.length){
+        cutDrawing=false;
+        updateCutDrawingUI();
+      }
+    }
+  }
+
+  function clearCut(){
+    cutDrawing=false;
+    cutPoints=[];
+    cutPreviewPoint=null;
+    if (map.getSource && map.getSource('temp-cut')){
+      map.getSource('temp-cut').setData({type:'FeatureCollection',features:[]});
+    }
+    updateCutDrawingUI();
+  }
+
+  function saveTrack(){
+    if (trackPoints.length<2){ 
+      alert('⚠️ Need at least 2 points to save a track');
+      return; 
+    }
+    const id = `Track_${tracks.length+1}`;
+    tracks.push({ 
+      type:'Feature', 
+      geometry:{type:'LineString', coordinates:[...trackPoints]}, 
+      properties:{id} 
+    });
+    
+    trackDrawing=false; 
+    trackPoints=[]; 
+    trackPreviewPoint=null;
+    map.getSource('temp-track').setData({type:'FeatureCollection',features:[]});
+    updateTrackDrawingUI();
+    updateTracks();
+    
+    alert(`✅ Track saved as "${id}"`);
+  }
+
+  function undoLastPoint(){
+    if (trackPoints.length > 0){
+      trackPoints.pop();
+      updateTrackDrawingUI();
+      updateTempTrack();
+      
+      if (trackPoints.length === 0){
+        trackDrawing = false;
+        updateTrackDrawingUI();
+      }
+    }
+  }
+
+  function clearTrack(){
+    trackDrawing=false; 
+    trackPoints=[]; 
+    trackPreviewPoint=null;
+    if (map.getSource && map.getSource('temp-track')) {
+      map.getSource('temp-track').setData({type:'FeatureCollection',features:[]});
+    }
+    updateTrackDrawingUI();
+  }
+
+  // ========== TRACK EDITING ==========
+  function startEditTrack(id){
+    const track = tracks.find(t=>t.properties.id===id);
+    if (!track) return;
+    
+    // Save original for cancel
+    editingTrackOriginal = JSON.parse(JSON.stringify(track));
+    editingTrack = track;
+    
+    // Exit other modes
+    isPlacing = false;
+    isTrackMode = false;
+    deselectFeature();
+    clearTrack();
+    updateModeUI();
+    
+    // Update UI
+    document.getElementById('edit-track-name').textContent = id;
+    document.getElementById('edit-track-points-count').textContent = track.geometry.coordinates.length;
+    document.getElementById('track-edit-info').classList.add('active');
+    
+    // Hide the track from main layer and show in edit layer
+    updateTrackEditVisualization();
+    updateTracks(); // This will hide the edited track
+    
+    // Zoom to track
+    if (track.geometry.coordinates.length > 0) {
+      const bbox = turf.bbox(track);
+      map.fitBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]], {
+        padding: 100,
+        duration: 1000
+      });
+    }
+  }
+
+  function updateTrackEditVisualization(){
+    if (!editingTrack) return;
+    
+    // Show edit line
+    map.getSource('track-edit-line').setData({
+      type:'FeatureCollection',
+      features:[editingTrack]
+    });
+    
+    // Show edit points
+    const points = editingTrack.geometry.coordinates.map((coord, idx) => ({
+      type:'Feature',
+      geometry:{type:'Point', coordinates:coord},
+      properties:{index:idx}
+    }));
+    map.getSource('track-edit-points').setData({
+      type:'FeatureCollection',
+      features:points
+    });
+    
+    document.getElementById('edit-track-points-count').textContent = editingTrack.geometry.coordinates.length;
+  }
+
+  function addTrackPointAtPosition(lngLat){
+    if (!editingTrack) return;
+    
+    const coords = editingTrack.geometry.coordinates;
+    const newPoint = [lngLat.lng, lngLat.lat];
+    
+    // Find best position to insert (between which two points)
+    let minDist = Infinity;
+    let insertIdx = coords.length;
+    
+    for (let i=0; i<coords.length-1; i++){
+      const line = turf.lineString([coords[i], coords[i+1]]);
+      const pt = turf.point(newPoint);
+      const snapped = turf.nearestPointOnLine(line, pt);
+      const dist = turf.distance(pt, snapped, {units:'meters'});
+      
+      if (dist < minDist){
+        minDist = dist;
+        insertIdx = i+1;
+      }
+    }
+    
+    coords.splice(insertIdx, 0, newPoint);
+    updateTrackEditVisualization();
+  }
+
+  function deleteTrackPoint(idx){
+    if (!editingTrack) return;
+    if (editingTrack.geometry.coordinates.length <= 2){
+      alert('⚠️ Track must have at least 2 points');
+      return;
+    }
+    
+    editingTrack.geometry.coordinates.splice(idx, 1);
+    updateTrackEditVisualization();
+  }
+
+  function saveTrackEdits(){
+    if (!editingTrack) return;
+    
+    // Clear edit visualization
+    map.getSource('track-edit-line').setData({type:'FeatureCollection',features:[]});
+    map.getSource('track-edit-points').setData({type:'FeatureCollection',features:[]});
+    
+    document.getElementById('track-edit-info').classList.remove('active');
+    editingTrack = null;
+    editingTrackOriginal = null;
+    
+    updateTracks();
+    alert('✅ Track changes saved');
+  }
+
+  function cancelTrackEdit(){
+    if (!editingTrack) return;
+    
+    // Restore original
+    const idx = tracks.findIndex(t=>t.properties.id===editingTrack.properties.id);
+    if (idx !== -1 && editingTrackOriginal){
+      tracks[idx] = editingTrackOriginal;
+    }
+    
+    // Clear edit visualization
+    map.getSource('track-edit-line').setData({type:'FeatureCollection',features:[]});
+    map.getSource('track-edit-points').setData({type:'FeatureCollection',features:[]});
+    
+    document.getElementById('track-edit-info').classList.remove('active');
+    editingTrack = null;
+    editingTrackOriginal = null;
+    
+    updateTracks();
+  }
+
+  function deleteEditingTrack(){
+    if (!editingTrack) return;
+    
+    if (!confirm(`Delete track "${editingTrack.properties.id}"?`)) return;
+    
+    tracks = tracks.filter(t=>t.properties.id!==editingTrack.properties.id);
+    
+    // Clear edit visualization
+    map.getSource('track-edit-line').setData({type:'FeatureCollection',features:[]});
+    map.getSource('track-edit-points').setData({type:'FeatureCollection',features:[]});
+    
+    document.getElementById('track-edit-info').classList.remove('active');
+    editingTrack = null;
+    editingTrackOriginal = null;
+    
+    updateTracks();
+  }
+
+  function deleteTrack(id){
+    tracks = tracks.filter(t=>t.properties.id!==id);
+    updateTracks();
+  }
+
+  function zoomToTrack(id){
+    const track = tracks.find(t=>t.properties.id===id);
+    if (!track || !track.geometry.coordinates || track.geometry.coordinates.length === 0) return;
+    
+    const bbox = turf.bbox(track);
+    map.fitBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]], {
+      padding: 100,
+      duration: 1000
+    });
+  }
+
+
+  // =========================================================
+  //     CORE LOGIC: Simple Track Rendering
+  // =========================================================
+  // Debounce updateTracks to prevent excessive calls
+  let updateTracksTimeout = null;
+  function updateTracks(skipSave = false){
+    // Debounce: wait 300ms after last call before executing
+    if (updateTracksTimeout) clearTimeout(updateTracksTimeout);
+    updateTracksTimeout = setTimeout(() => {
+      updateTracksImmediate(skipSave);
+    }, 300);
+  }
+  
+  function updateTracksImmediate(skipSave = false){
+    const startTime = performance.now();
+    const displayFeatures = [];
+    
+    // Simple track rendering - no density calculation based on highlighted buildings
+    // Tracks always maintain consistent yellow/gold color
+    tracks.forEach(track => {
+      if (!track.geometry || !track.geometry.coordinates || track.geometry.coordinates.length < 2) return;
+      if (editingTrack && track.properties.id === editingTrack.properties.id) return;
+      
+      // All tracks rendered with consistent yellow color (density: 0.0)
+      displayFeatures.push({
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: track.geometry.coordinates
+        },
+        properties: {
+          trackId: track.properties.id,
+          density: 0.0  // Always yellow - no color change based on highlighted buildings
+        }
+      });
+    });
+    
+    // Update the "Display Tracks" (The unified line)
+    map.getSource('display-tracks').setData({
+      type:'FeatureCollection',
+      features:displayFeatures
+    });
+    
+    updateTracksList();
+    if (!skipSave) saveToFirebase();
+    
+    // Performance monitoring
+    const elapsed = performance.now() - startTime;
+    if (elapsed > 100) {
+      console.warn(`⚠️ updateTracks() took ${elapsed.toFixed(0)}ms (threshold: 100ms)`);
+      console.warn(`Tracks: ${tracks.length}, Segments: ${displayFeatures.length}`);
+    } else {
+      console.log(`✅ updateTracks() completed in ${elapsed.toFixed(0)}ms`);
+    }
+  }
+
+  function updateTracksList(){
+    const list=document.getElementById('tracks-list');
+    const count=document.getElementById('track-count');
+    if (count) count.textContent=tracks.length;
+    
+    console.log('📋 updateTracksList() called. Tracks count:', tracks.length);
+    console.log('📋 Tracks data:', tracks);
+    
+    if (!tracks.length){ 
+      list.innerHTML=`
+        <em style="color:#666;">Hələ yol yoxdur</em>
+        ${isAdmin ? '<div style="margin-top:8px; font-size:10px; color:#999;">💡 Yol yaratmaq üçün "🛣️ YOL REJİMİ" düyməsini aktivləşdirin</div>' : ''}
+      `; 
+      return; 
+    }
+    
+    list.innerHTML = tracks.map((t, idx)=>{
+      const isEditing = editingTrack && editingTrack.properties.id === t.properties.id;
+      const trackId = t.properties.id || `Yol_${idx+1}`;
+      const pointCount = t.geometry.coordinates ? t.geometry.coordinates.length : 0;
+      
+      return `
+      <div class="objects-item ${isEditing?'track-selected':''}" onclick="zoomToTrack('${trackId}')" style="cursor:pointer;">
+        <div style="flex:1;">
+          🛣️ ${trackId} 
+          <span class="pill yellow">${pointCount} nöqtə</span>
+          ${isEditing?'<span class="pill orange">REDAKTƏDƏ</span>':''}
+          <div style="font-size:10px; color:#888; margin-top:2px;">Zoom üçün klikləyin</div>
+        </div>
+        <div style="display:flex; gap:4px;">
+          ${isAdmin && !isEditing?`<button class="mini-btn orange" onclick="event.stopPropagation(); startEditTrack('${trackId}')" title="Redaktə et">✏️</button>`:''}
+          ${isAdmin && !isEditing?`<button class="mini-btn red" onclick="event.stopPropagation(); deleteTrack('${trackId}')" title="Sil">🗑️</button>`:''}
+        </div>
+      </div>
+    `}).join('');
+  }
+
+  function updateCuts(){
+    map.getSource('cuts').setData({type:'FeatureCollection', features:cuts});
+    updateCutsList();
+    saveToFirebase();
+  }
+
+  function updateCutsList(){
+    const list=document.getElementById('cuts-list');
+    const count=document.getElementById('cut-count');
+    if (count) count.textContent=cuts.length;
+    
+    if (!cuts.length){
+      list.innerHTML='<em style="color:#666;">Hələ kəsim yoxdur</em>';
+      return;
+    }
+    
+    list.innerHTML = cuts.map((c, idx)=>{
+      const cutId = c.properties.id || `Kəsim_${idx+1}`;
+      const pointCount = c.geometry.coordinates ? c.geometry.coordinates.length : 0;
+      
+      return `
+      <div class="objects-item" onclick="zoomToCut('${cutId}')" style="cursor:pointer;">
+        <div style="flex:1;">
+          ✂️ ${cutId}
+          <span class="pill orange">${pointCount} nöqtə</span>
+          <div style="font-size:10px; color:#888; margin-top:2px;">Zoom üçün klikləyin</div>
+        </div>
+        <div style="display:flex; gap:4px;">
+          ${isAdmin?`<button class="mini-btn red" onclick="event.stopPropagation(); deleteCut('${cutId}')" title="Sil">🗑️</button>`:''}
+        </div>
+      </div>
+    `}).join('');
+  }
+
+  function zoomToCut(id){
+    const cut = cuts.find(c=>c.properties.id===id);
+    if (!cut || !cut.geometry.coordinates || cut.geometry.coordinates.length === 0) return;
+    
+    const bbox = turf.bbox(cut);
+    map.fitBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]], {
+      padding: 100,
+      duration: 1000
+    });
+  }
+
+
+  function deleteCut(id){
+    cuts = cuts.filter(c=>c.properties.id!==id);
+    updateCuts();
+  }
+
+  function updateMap(){
+    if (!map.getSource || !map.getSource('user-objects')) return;
+    console.log('🗺️ Updating map with', placedFeatures.length, 'buildings');
+    map.getSource('user-objects').setData({type:'FeatureCollection', features:placedFeatures});
+    updateObjectsList();
+    updateTracks(); // Re-calculate tracks whenever buildings change, also saves to firebase
+    
+    // Refresh resize handles if a feature is selected
+    if (selectedFeature && !selectedFeature.properties.locked && isAdmin) {
+      // Use setTimeout to ensure handles update after map render
+      setTimeout(() => {
+        showResizeHandles(selectedFeature);
+      }, 50);
+    }
+  }
+
+  function updateObjectsList(){
+    const list=document.getElementById('objects-list');
+    const countEl = document.getElementById('count');
+    if (countEl) countEl.textContent=placedFeatures.length;
+    if (!placedFeatures.length){ list.innerHTML='<em style="color:#666;">Hələ bina yoxdur</em>'; return; }
+
+    // Filter by search query
+    const filteredFeatures = placedFeatures.filter(f => {
+      if (!searchFilter) return true;
+      return f.properties.id.toLowerCase().includes(searchFilter);
+    });
+
+    if (filteredFeatures.length === 0) {
+      list.innerHTML='<em style="color:#666;">Uyğun bina tapılmadı</em>';
+      return;
+    }
+
+    if (!isAdmin) {
+      // VIEWER MODE - Can view and highlight, but not delete
+      list.innerHTML = filteredFeatures.map(f=>{
+        const sel=f.properties.selected;
+        return `
+          <div class="objects-item ${sel?'selected':''}" onclick="selectFeature('${f.properties.id}')">
+            <div style="flex: 1;">
+              📦 ${f.properties.id}
+              ${f.properties.locked?'<span class="pill cyan">KİLİDLİ</span>':''}
+              ${f.properties.gameLocked?'<span class="pill green">İŞIQLANDIRILMIŞ</span>':''}
+              <div style="font-size:10px; color:#888;">Height: ${f.properties.height}m | Rotation: ${f.properties.rotation||0}°</div>
+              ${f.properties.link?`<div style="font-size:10px; margin-top:2px;"><a href="${f.properties.link}" target="_blank" style="color:#00ffcc;">📎 Info Link</a></div>`:''}
+            </div>
+            <div style="display:flex; gap:4px;">
+              <button class="mini-btn ${f.properties.gameLocked?'green':''}" onclick="event.stopPropagation(); quickToggleGameLock('${f.properties.id}')" title="${f.properties.gameLocked?'İşıqlandırmanı Sil':'Binanı İşıqlandır'}">✨</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      // ADMIN MODE - Full edit controls
+      list.innerHTML = filteredFeatures.map(f=>{
+        const sel=f.properties.selected;
+        return `
+          <div class="objects-item ${sel?'selected':''}" onclick="selectFeature('${f.properties.id}')">
+            <div>
+              📦 ${f.properties.id}
+              ${f.properties.locked?'<span class="pill cyan">KİLİDLİ</span>':''}
+              ${f.properties.gameLocked?'<span class="pill green">İŞIQLANDIRILMIŞ</span>':''}
+              <div style="font-size:10px; color:#888;">H:${f.properties.height}m R:${f.properties.rotation||0}°</div>
+            </div>
+            <div style="display:flex; gap:4px;">
+              <button class="mini-btn ${f.properties.gameLocked?'green':''}" onclick="event.stopPropagation(); quickToggleGameLock('${f.properties.id}')">✨</button>
+              <button class="mini-btn red" onclick="event.stopPropagation(); quickDelete('${f.properties.id}')">🗑️</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  function saveSelectedChanges(){
+    if (!selectedFeature) return;
+    const nameInput = document.getElementById('selected-name-input');
+    const linkInput = document.getElementById('selected-link-input');
+    
+    let changesMade = false;
+    
+    if (nameInput) {
+      const newName = nameInput.value.trim();
+      if (newName && newName !== selectedFeature.properties.id) {
+        updateSelectedName(newName);
+        changesMade = true;
+      }
+    }
+    
+    if (linkInput) {
+      const newLink = linkInput.value.trim();
+      if (newLink !== selectedFeature.properties.link) {
+        updateSelectedLink(newLink);
+        changesMade = true;
+      }
+    }
+    
+    if (changesMade) {
+      // Force immediate save to Firebase
+      console.log('💾 Forcing immediate save to Firebase');
+      if (saveTimeout) clearTimeout(saveTimeout);
+      saveToFirebase();
+      alert('✅ Dəyişikliklər saxlanıldı');
+    } else {
+      alert('ℹ️ Dəyişiklik yoxdur');
+    }
+  }
+
+  function quickDelete(id){
+    if (!isAdmin) return; // Viewers cannot delete buildings
+    const f=placedFeatures.find(x=>x.properties.id===id);
+    if (!f) return;
+    
+    // Confirm deletion to prevent accidental deletions
+    if (!confirm(`"${id}" binası silinəcək.\n\nƏminsiniz?`)) {
+      console.log('❌ Quick delete cancelled for:', id);
+      return;
+    }
+    
+    console.log('🗑️ Quick deleting building:', id);
+    if (selectedFeature && selectedFeature.properties.id===id) deselectFeature();
+    placedFeatures=placedFeatures.filter(x=>x!==f);
+    updateMap();
+  }
+  
+  function quickToggleGameLock(id){
+    const f=placedFeatures.find(x=>x.properties.id===id);
+    if (!f) return;
+    f.properties.gameLocked=!f.properties.gameLocked;
+    if (selectedFeature && selectedFeature.properties.id===id){
+      const selectedGamelocked = document.getElementById('selected-gamelocked');
+      const gamelockBtn = document.getElementById('gamelock-btn');
+      if (selectedGamelocked) selectedGamelocked.textContent=f.properties.gameLocked?'Bəli':'Xeyr';
+      if (gamelockBtn) gamelockBtn.textContent=f.properties.gameLocked?'✨ İşıqlandırmanı Sil':'✨ İşıqlandır (Yaşıl)';
+    }
+    updateMap();
+  }
+
+  function incrementID(id){
+    const m=id.match(/^(.+?)(\d+)$/);
+    if (m) return m[1]+(parseInt(m[2])+1);
+    return id+'_1';
+  }
+
+  function escapeHtml(str=''){
+    return String(str)
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;')
+      .replace(/'/g,'&#39;');
+  }
+
+  function exportData(){
+    const buildings = placedFeatures.map(f=>({
+      id:f.properties.id,
+      height:f.properties.height,
+      rotation:f.properties.rotation||0,
+      locked:!!f.properties.locked,
+      gameLocked:!!f.properties.gameLocked,
+      link:f.properties.link||'',
+      geometry:f.geometry
+    }));
+    const exportObj = {
+      buildings,
+      tracks: tracks.map(t=>({ id:t.properties.id, geometry:t.geometry })),
+      cuts: cuts.map(c=>({ id:c.properties.id, geometry:c.geometry }))
+    };
+    console.log('--- BAKU CITY EXPORT ---');
+    console.log(JSON.stringify(exportObj,null,2));
+    alert(`✅ Exported ${buildings.length} buildings + ${tracks.length} tracks to console (F12).`);
+  }
+</script>
+</body>
+</html>
