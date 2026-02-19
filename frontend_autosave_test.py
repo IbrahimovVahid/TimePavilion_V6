@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta, timezone
 import os
 
-API_BASE = 'https://timebugfix-test.preview.emergentagent.com/api'
+API_BASE = 'https://time-v6-preview.preview.emergentagent.com/api'
 
 def test_frontend_autosave_logic():
     """Test the frontend auto-save logic by simulating the component behavior"""
