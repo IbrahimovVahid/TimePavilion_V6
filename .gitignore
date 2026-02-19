@@ -23,8 +23,7 @@ share/python-wheels/
 .installed.cfg
 *.egg
 
-# Environment files
-.env
+# Environment files (allow .env for deployment)
 .env.local
 .env.development.local
 .env.test.local
