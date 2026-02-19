@@ -3034,7 +3034,7 @@ async def root():
 # Mount the router
 app.include_router(api_router)
 
-# CORS middleware - specify allowed origins for credentials support
+# CORS middleware - allow all origins for deployment flexibility
 ALLOWED_ORIGINS = [
     "https://app.timepavilion.com",
     "https://timepavilion.com",
@@ -3042,7 +3042,6 @@ ALLOWED_ORIGINS = [
     "http://localhost:3001",
     "http://localhost:3002",
     "http://127.0.0.1:3000",
-
 ]
 
 # Also allow the Emergent host dynamically
@@ -3055,9 +3054,14 @@ if react_app_backend and react_app_backend not in ALLOWED_ORIGINS:
     if origin not in ALLOWED_ORIGINS:
         ALLOWED_ORIGINS.append(origin)
 
+# Also allow the APP_URL (Emergent deployment URL)
+app_url = os.environ.get('APP_URL', '')
+if app_url and app_url not in ALLOWED_ORIGINS:
+    ALLOWED_ORIGINS.append(app_url)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
