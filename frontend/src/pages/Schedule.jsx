@@ -747,11 +747,11 @@ const Schedule = () => {
                       );
                     }
                     return (
-                      <div className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${totalDuration < 5
+                      <div className={`text-xs font-bold px-3 py-1.5 rounded-lg border ${totalDuration < 4
                         ? 'bg-red-50 text-red-600 border-red-100'
                         : 'bg-[#481619]/10 text-[#481619] border-[#481619]/20'
                         }`}>
-                        Total: {totalDuration} Hours {totalDuration < 5 && '(Min 5h)'}
+                        Total: {totalDuration} Hours {totalDuration < 4 && '(Min 4h)'}
                       </div>
                     );
                   })()}
