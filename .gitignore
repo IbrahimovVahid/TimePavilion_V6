@@ -111,3 +111,7 @@ frontend/node_modules/.cache/default-development/21.pack
 -e 
 SECRET_KEY_FIREBASE_RULES.json
 assets-backup.json
+-e 
+# Environment files
+*.env
+*.env.*
